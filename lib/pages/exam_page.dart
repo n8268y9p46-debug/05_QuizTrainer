@@ -1,0 +1,421 @@
+// ============================================================================
+// pages/exam_page.dart —— 答题页
+//
+// 两种模式共用这一页：
+//   · ExamMode.exam     —— 只记录选择，交卷后统一看答案；
+//   · ExamMode.practice —— 选完立刻判对错并显示解析。
+//
+// 计时器在 initState 里启动，到点自动交卷。
+// 想加「暂停」「标记本题」之类的功能，在这里加状态即可。
+// ============================================================================
+
+import 'dart:async';
+import 'dart:ui' show FontFeature;
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+import '../app_theme.dart';
+import '../exam_engine.dart';
+import '../models.dart';
+import '../widgets/option_tile.dart';
+import 'result_page.dart';
+
+class ExamPage extends StatefulWidget {
+  final QuestionBank bank;
+  final ExamConfig config;
+
+  const ExamPage({super.key, required this.bank, required this.config});
+
+  @override
+  State<ExamPage> createState() => _ExamPageState();
+}
+
+class _ExamPageState extends State<ExamPage> {
+  late final ExamEngine _engine;
+  late final ExamSession _session;
+
+  int _index = 0;
+  Timer? _ticker;
+  final Set<int> _revealed = {}; // 纠错模式下已揭晓的题号
+  bool _submitting = false;
+
+  bool get _practice => _session.config.mode == ExamMode.practice;
+
+  @override
+  void initState() {
+    super.initState();
+    _engine = ExamEngine(rng: Random());
+    final picked = _engine.selectQuestions(widget.bank, widget.config);
+    final prepared = _engine.prepare(picked, shuffle: widget.config.shuffleOptions);
+    _session = ExamSession(config: widget.config, questions: prepared);
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {});
+      if (_session.remaining == Duration.zero) {
+        _submit(auto: true);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _session.questions[_index];
+    final selected = _session.answers[_index] ?? const <int>{};
+    final showAnswer = _practice && _revealed.contains(_index);
+
+    return PopScope(
+      canPop: false,
+      onPopInvoked: (didPop) async {
+        if (didPop) return;
+        final leave = await _confirmLeave();
+        if (leave == true && mounted) Navigator.of(context).pop();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_practice ? '纠错模式' : '考卷模式'),
+          actions: [
+            _TimerChip(remaining: _session.remaining),
+            const SizedBox(width: 12),
+          ],
+        ),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 860),
+              child: Column(
+                children: [
+                  _progressBar(),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _questionHeader(q),
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.all(18),
+                            decoration: AppTheme.cardDecoration(context),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(q.question.stem,
+                                    style: const TextStyle(fontSize: 16, height: 1.6)),
+                                const SizedBox(height: 16),
+                                for (var i = 0; i < q.options.length; i++)
+                                  OptionTile(
+                                    index: i,
+                                    text: q.options[i],
+                                    isMultiple: q.isMultiple,
+                                    state: _optionState(q, i, selected, showAnswer),
+                                    onTap: showAnswer ? null : () => _toggle(i, q),
+                                  ),
+                                if (_practice && !showAnswer)
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: FilledButton(
+                                      onPressed: selected.isEmpty
+                                          ? null
+                                          : () => setState(() => _revealed.add(_index)),
+                                      child: const Text('确认本题'),
+                                    ),
+                                  ),
+                                if (showAnswer) _answerPanel(q, selected),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  _bottomBar(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  OptionState _optionState(PreparedQuestion q, int i, Set<int> selected, bool reveal) {
+    if (reveal) {
+      final correct = q.correctDisplayIndices;
+      if (correct.contains(i)) return OptionState.correct;
+      if (selected.contains(i)) return OptionState.wrong;
+      return OptionState.normal;
+    }
+    return selected.contains(i) ? OptionState.selected : OptionState.normal;
+  }
+
+  void _toggle(int i, PreparedQuestion q) {
+    final cur = Set<int>.of(_session.answers[_index] ?? <int>{});
+    if (q.isMultiple) {
+      cur.contains(i) ? cur.remove(i) : cur.add(i);
+    } else {
+      cur
+        ..clear()
+        ..add(i);
+    }
+    _session.answer(_index, cur);
+    setState(() {});
+    // 单选在纠错模式下直接揭晓，多选等用户点「确认本题」。
+    if (_practice && !q.isMultiple) {
+      _revealed.add(_index);
+    }
+  }
+
+  Widget _answerPanel(PreparedQuestion q, Set<int> selected) {
+    final ok = _engine.isCorrect(q, selected);
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: ok ? AppColors.okSoft : AppColors.badSoft,
+        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(ok ? Icons.check_circle : Icons.cancel,
+                  color: ok ? AppColors.ok : AppColors.bad, size: 18),
+              const SizedBox(width: 6),
+              Text(ok ? '回答正确' : '回答错误',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: ok ? AppColors.ok : AppColors.bad)),
+              const Spacer(),
+              Text('正确答案：${ExamEngine.lettersOf(q.correctDisplayIndices)}',
+                  style: const TextStyle(fontSize: 12)),
+            ],
+          ),
+          if ((q.question.explanation ?? '').isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(q.question.explanation!,
+                style: const TextStyle(fontSize: 13, height: 1.6)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _questionHeader(PreparedQuestion q) {
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: q.isMultiple ? const Color(0xFFE3F2FD) : AppColors.primarySoft,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            q.isMultiple ? '多选题' : '单选题',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: q.isMultiple ? const Color(0xFF1565C0) : AppColors.primary,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text('第 ${_index + 1} / ${_session.questions.length} 题',
+            style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+      ],
+    );
+  }
+
+  Widget _progressBar() {
+    final total = _session.questions.length;
+    final done = _session.answeredCount;
+    return Column(
+      children: [
+        LinearProgressIndicator(
+          value: total == 0 ? 0 : done / total,
+          minHeight: 3,
+          backgroundColor: Colors.transparent,
+          color: AppColors.primary,
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          child: Row(
+            children: [
+              Text('已答 $done / $total',
+                  style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: _showCard,
+                icon: const Icon(Icons.grid_view_rounded, size: 18),
+                label: const Text('题卡'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _bottomBar() {
+    final last = _index == _session.questions.length - 1;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+      decoration: BoxDecoration(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        border: Border(top: BorderSide(color: AppColors.divider)),
+      ),
+      child: Row(
+        children: [
+          OutlinedButton.icon(
+            onPressed: _index == 0 ? null : () => setState(() => _index--),
+            icon: const Icon(Icons.chevron_left),
+            label: const Text('上一题'),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: FilledButton(
+              onPressed: last ? () => _submit() : () => setState(() => _index++),
+              child: Text(last ? '交卷' : '下一题'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showCard() {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        child: GridView.builder(
+          shrinkWrap: true,
+          itemCount: _session.questions.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 8,
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+          ),
+          itemBuilder: (_, i) {
+            final answered = (_session.answers[i] ?? const <int>{}).isNotEmpty;
+            final current = i == _index;
+            return InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () {
+                Navigator.of(context).pop();
+                setState(() => _index = i);
+              },
+              child: Container(
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  color: current
+                      ? AppColors.primary
+                      : answered
+                          ? AppColors.primarySoft
+                          : Colors.transparent,
+                  border: Border.all(
+                    color: current ? AppColors.primary : AppColors.divider,
+                  ),
+                ),
+                child: Text('${i + 1}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: current ? Colors.white : AppColors.ink,
+                    )),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<bool?> _confirmLeave() {
+    return showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('要离开吗？'),
+        content: const Text('当前作答不会被保存。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('继续答题')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('离开')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _submit({bool auto = false}) async {
+    if (_submitting) return;
+    if (!auto) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: const Text('确认交卷'),
+          content: Text('已答 ${_session.answeredCount} / ${_session.questions.length} 题，'
+              '未作答的题将计为未答。'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('再检查一下')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('交卷')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    _submitting = true;
+    _ticker?.cancel();
+    final result = _engine.score(_session);
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(MaterialPageRoute(
+      builder: (_) => ResultPage(
+        bank: widget.bank,
+        session: _session,
+        result: result,
+        engine: _engine,
+      ),
+    ));
+  }
+}
+
+class _TimerChip extends StatelessWidget {
+  final Duration remaining;
+  const _TimerChip({required this.remaining});
+
+  @override
+  Widget build(BuildContext context) {
+    final total = remaining.inSeconds;
+    final mm = (total ~/ 60).toString().padLeft(2, '0');
+    final ss = (total % 60).toString().padLeft(2, '0');
+    final low = total <= 60;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: low ? AppColors.badSoft : AppColors.primarySoft,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.timer_outlined,
+              size: 16, color: low ? AppColors.bad : AppColors.primary),
+          const SizedBox(width: 6),
+          Text('$mm:$ss',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: low ? AppColors.bad : AppColors.primary,
+              )),
+        ],
+      ),
+    );
+  }
+}
