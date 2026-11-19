@@ -21,12 +21,12 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "quiz_trainer/documents")
             .setMethodCallHandler { call, result ->
-                if (call.method == "pickBankFile") openBankDocument(result)
+                if (call.method == "pickBankFile") openBankDocument(result, call.argument<Boolean>("explanations") == true)
                 else result.notImplemented()
             }
     }
 
-    private fun openBankDocument(result: MethodChannel.Result) {
+    private fun openBankDocument(result: MethodChannel.Result, explanations: Boolean) {
         if (documentResult != null) {
             result.error("picker_active", "文件选择器已打开。", null)
             return
@@ -34,9 +34,9 @@ class MainActivity : FlutterActivity() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+            putExtra(Intent.EXTRA_MIME_TYPES, ((if (explanations) listOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document") else emptyList()) + listOf(
                 "text/plain", "application/json", "application/pdf", "application/octet-stream"
-            ))
+            )).toTypedArray())
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(
                     "com.android.externalstorage.documents", "primary:Download"
@@ -123,6 +123,6 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val PICK_BANK_DOCUMENT = 7211
         private const val MAX_BANK_BYTES = 50L * 1024 * 1024
-        private val BANK_EXTENSIONS = setOf("txt", "json", "pdf")
+        private val BANK_EXTENSIONS = setOf("txt", "json", "pdf", "docx")
     }
 }

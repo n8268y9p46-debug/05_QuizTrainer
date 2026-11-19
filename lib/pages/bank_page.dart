@@ -47,7 +47,9 @@ class _BankPageState extends State<BankPage> {
       builder: (context) => AlertDialog(
         title: Text(title),
         content: Text(
-          Platform.isAndroid
+          kind == ImportKind.explanations
+              ? '可选择 DOCX、TXT、JSON 或文字 PDF。仅在「${bank.name}」中匹配。逐题解析可以用“题号 摘要（答案：A）：说明”，或用完整题干代替题号。'
+              : Platform.isAndroid
               ? '支持 TXT、JSON 和有文字层的 PDF。浏览时会打开“下载”，可用系统返回键退出。'
               : '请选择 TXT、JSON 或有文字层的 PDF。',
         ),
@@ -67,9 +69,15 @@ class _BankPageState extends State<BankPage> {
     setState(() => _busy = true);
     PlatformFile? selected;
     try {
-      final file = await pickBankFile();
+      final file = await pickBankFile(
+        explanations: kind == ImportKind.explanations,
+      );
       selected = file;
       if (file == null || !mounted) return;
+      if (file.extension?.toLowerCase() == 'docx' &&
+          kind != ImportKind.explanations) {
+        throw const FormatException('请从「导入文字解析」选择 Word 文件。');
+      }
       final text = await readBankFile(file);
       final current = bank;
       final preview = previewImport(
@@ -101,6 +109,7 @@ class _BankPageState extends State<BankPage> {
                 Text(
                   '保存后可练习 ${preview.bank.readyCount} 道，待补答案 ${preview.bank.length - preview.bank.readyCount} 道。',
                 ),
+                for (final note in preview.notes) Text(note),
                 if (preview.bank.pendingAnswers.isNotEmpty ||
                     preview.bank.pendingExplanations.isNotEmpty)
                   const Text('尚未匹配的答案或解析会保留，导入对应题目时自动匹配。'),

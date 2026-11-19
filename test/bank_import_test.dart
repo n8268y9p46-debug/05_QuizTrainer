@@ -14,6 +14,36 @@ import 'package:quiz_trainer/services/settings_service.dart';
 const _bank = QuestionBank(id: 'bank', name: '无线电', questions: []);
 
 void main() {
+  test(
+    'loose explanations use only current-bank evidence and check answers',
+    () {
+      final bank = previewImport(
+        '题号：BIO-17\n题干：植物的颜色？\nA. 绿\nB. 红\n答案：A\n'
+        '题号：3\n题干：Which color?\nA. 蓝\nB. 红\n答案：B',
+        _bank,
+        ImportKind.complete,
+      ).bank;
+      ImportPreview read(String text) =>
+          previewImport(text, bank, ImportKind.explanations);
+      final result = read(
+        '章节导言\nbio-17 简称（参考答案：A）：文内提及 BIO-18。\nWhich color? (答案:B): Red',
+      );
+      expect(result.changed, 2);
+      expect(result.notes, hasLength(1));
+      expect(result.bank.questions.first.explanation, '文内提及 BIO-18。');
+      for (final text in [
+        'BIO-17 简称（答案：B）：矛盾',
+        '3 其他题（答案：B）：同序号',
+        'BIO-17 Which color?（答案：A）：题干冲突',
+        'OTHER-17 简称（答案：A）：其他库',
+        'BIO-17 简称（答案：A）：一次\nBIO-17 简称（答案：A）：重复',
+      ]) {
+        expect(read(text).changed, 0, reason: text);
+        expect(read(text).bank.pendingExplanations, isEmpty);
+      }
+    },
+  );
+
   test('a PNG selected as a bank gets a document format error', () async {
     await expectLater(
       readBankFile(

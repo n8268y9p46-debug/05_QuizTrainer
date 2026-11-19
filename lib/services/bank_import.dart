@@ -10,8 +10,14 @@ class ImportPreview {
   final QuestionBank bank;
   final List<String> issues;
   final int changed;
+  final List<String> notes;
 
-  const ImportPreview(this.bank, this.issues, this.changed);
+  const ImportPreview(
+    this.bank,
+    this.issues,
+    this.changed, [
+    this.notes = const [],
+  ]);
 }
 
 const _codedHeader = r'^(\d+)[.、]\s*\[(.*)\]\s*\((MC[1-4]-\d+)([^)]*)\)$';
@@ -184,10 +190,81 @@ QuestionType _type(Object? raw, Object? answer) {
   };
 }
 
+String _matchKey(String value) =>
+    value.toLowerCase().replaceAll(RegExp(r'[\s，。！？：；、,.!?:;（）()“”"]'), '');
+
+List<Map<String, dynamic>> _explanationRows(
+  String input,
+  QuestionBank bank,
+  List<String> notes,
+) {
+  final text = input.trimLeft();
+  if (text.startsWith('{') || text.startsWith('[') && !text.startsWith('[答案')) {
+    try {
+      return _rows(input);
+    } on FormatException {
+      // Human-readable headings may also use square brackets.
+    }
+  }
+  final header = RegExp(
+    r'^(.+?)\s*[(（【]\s*(?:参考答案|正确答案|答案)\s*[:：]\s*([^）)】]+)[）)】]\s*[:：]?\s*(.*)$',
+  );
+  final lines = const LineSplitter().convert(input);
+  if (!lines.any((line) => header.hasMatch(line.trim()))) return _rows(input);
+  final byId = {for (final q in bank.questions) q.id.toLowerCase(): q};
+  final byStem = <String, List<Question>>{};
+  for (final q in bank.questions) {
+    byStem.putIfAbsent(_matchKey(q.stem), () => []).add(q);
+  }
+  final rows = <Map<String, dynamic>>[];
+  var unassigned = 0;
+  for (final line in lines) {
+    final match = header.firstMatch(line.trim());
+    if (match == null) {
+      if (line.trim().isNotEmpty) unassigned++;
+      continue;
+    }
+    final heading = match[1]!.trim();
+    final token = RegExp(
+      r'^(?:题号\s*[:：]\s*|第\s*)?([a-zA-Z0-9_-]+)(?:\s*题)?(?:\s+|[.、：:]\s*|$)(.*)$',
+    ).firstMatch(heading);
+    final fullStemMatches = byStem[_matchKey(heading)];
+    final id = fullStemMatches == null && token != null ? token[1] : null;
+    final title = id == null ? heading : token![2]!.trim();
+    final candidate = id == null ? null : byId[id.toLowerCase()];
+    final stemMatches = byStem[_matchKey(title)] ?? const <Question>[];
+    final question =
+        candidate ??
+        (id == null && stemMatches.length == 1 ? stemMatches.single : null);
+    final row = <String, dynamic>{
+      'id': question?.id ?? id ?? heading,
+      'answer': match[2],
+      'explanation': match[3],
+    };
+    if (question == null) {
+      row['conflict'] = '当前题库中未找到唯一对应题目';
+    } else if (stemMatches.isNotEmpty && !stemMatches.contains(question)) {
+      row['conflict'] = '题号与题干指向不同题目';
+    } else if (id != null &&
+        RegExp(r'^\d+$').hasMatch(id) &&
+        !stemMatches.contains(question)) {
+      row['conflict'] = '仅有顺序号，题干未能核实';
+    } else if (question.answer.isEmpty) {
+      row['conflict'] = '请先补齐本题答案再核对解析';
+    }
+    rows.add(row);
+  }
+  if (unassigned > 0) notes.add('另有 $unassigned 行未归入单题（章节、表格或续段），请核对原文。');
+  return rows;
+}
+
 ImportPreview previewImport(String text, QuestionBank bank, ImportKind kind) {
-  final rows = _rows(text);
-  if (rows.isEmpty) throw const FormatException('没有找到题号记录，请查看导入格式。');
   final issues = <String>[];
+  final notes = <String>[];
+  final rows = kind == ImportKind.explanations
+      ? _explanationRows(text, bank, notes)
+      : _rows(text);
+  if (rows.isEmpty) throw const FormatException('没有找到题号记录，请查看导入格式。');
   final ids = <String, int>{};
   for (final row in rows) {
     final id = (row['id']?.toString() ?? '').trim();
@@ -203,6 +280,9 @@ ImportPreview previewImport(String text, QuestionBank bank, ImportKind kind) {
     final location = page == null ? id : '$id（第 $page 页）';
     try {
       if (id.isEmpty || ids[id]! > 1) throw const FormatException('题号缺失或重复');
+      if (row['conflict'] != null) {
+        throw FormatException(row['conflict'] as String);
+      }
       if (row['brokenHeader'] == true) {
         throw const FormatException('题号行混入正文，请核对原文');
       }
@@ -225,6 +305,13 @@ ImportPreview previewImport(String text, QuestionBank bank, ImportKind kind) {
             pendingAnswers.remove(id);
           }
         } else {
+          if (previous != null && row['answer'] != null) {
+            final supplied = _answer(row['answer'], previous);
+            if (supplied.length != previous.answer.length ||
+                !supplied.containsAll(previous.answer)) {
+              throw const FormatException('解析标注答案与题库答案不一致');
+            }
+          }
           final explanation = row['explanation'] as String?;
           if (explanation == null || explanation.trim().isEmpty) {
             throw const FormatException('缺少解析文字；图片可在题库内单独添加');
@@ -232,6 +319,10 @@ ImportPreview previewImport(String text, QuestionBank bank, ImportKind kind) {
           if (previous == null) {
             pendingExplanations[id] = explanation;
           } else {
+            if ((previous.explanation ?? '').isNotEmpty &&
+                previous.explanation != explanation) {
+              throw const FormatException('已有不同解析，请人工核对');
+            }
             result[id] = previous.copyWith(explanation: explanation);
             pendingExplanations.remove(id);
           }
@@ -323,5 +414,6 @@ ImportPreview previewImport(String text, QuestionBank bank, ImportKind kind) {
     ),
     issues,
     changed,
+    notes,
   );
 }
