@@ -56,7 +56,7 @@ class Recognition {
   final String ruleId;
 
   /// 命中的 Match，调用方用它取分组。
-  final Match match;
+  final RegExpMatch match;
 
   /// true 表示来自修复步骤（宽松规则），应当被标记为「推断」。
   final bool repaired;

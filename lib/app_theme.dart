@@ -5,7 +5,7 @@
 // 所有页面都从这里取色，不要在页面里写死颜色，方便统一换肤。
 // ============================================================================
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AppColors {
   static const seed = Color(0xFF3F51B5);
@@ -31,12 +31,12 @@ class AppTheme {
   static const double radiusSm = 10;
 
   static List<BoxShadow> get cardShadow => [
-        BoxShadow(
-          color: Colors.black.withOpacity(0.04),
-          blurRadius: 18,
-          offset: const Offset(0, 6),
-        ),
-      ];
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.04),
+      blurRadius: 18,
+      offset: const Offset(0, 6),
+    ),
+  ];
 
   static ThemeData build({Brightness brightness = Brightness.light}) {
     final scheme = ColorScheme.fromSeed(
@@ -61,7 +61,7 @@ class AppTheme {
           color: isDark ? Colors.white : AppColors.ink,
         ),
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: isDark ? const Color(0xFF1B1E26) : AppColors.surface,
         elevation: 0,
         margin: EdgeInsets.zero,
@@ -89,14 +89,17 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: isDark ? const Color(0xFF1B1E26) : Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 12,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusSm),
-          borderSide: BorderSide(color: AppColors.divider),
+          borderSide: const BorderSide(color: AppColors.divider),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(radiusSm),
-          borderSide: BorderSide(color: AppColors.divider),
+          borderSide: const BorderSide(color: AppColors.divider),
         ),
       ),
       dividerTheme: DividerThemeData(

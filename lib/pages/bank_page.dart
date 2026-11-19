@@ -1,0 +1,327 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../models.dart';
+import '../services/bank_import.dart';
+import '../services/bank_repository.dart';
+import '../services/pick_import_file.dart';
+import '../widgets/explanation_media.dart';
+
+class BankPage extends StatefulWidget {
+  final BankRepository repo;
+  final QuestionBank initialBank;
+
+  const BankPage({super.key, required this.repo, required this.initialBank});
+
+  @override
+  State<BankPage> createState() => _BankPageState();
+}
+
+class _BankPageState extends State<BankPage> {
+  QuestionBank get bank =>
+      widget.repo.byId(widget.initialBank.id) ?? widget.initialBank;
+  bool _busy = false;
+  String _filter = '';
+
+  void _message(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Future<void> _import(ImportKind kind) async {
+    setState(() => _busy = true);
+    try {
+      final selection = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['txt', 'json', 'pdf'],
+      );
+      if (selection == null || !mounted) return;
+      final file = selection.files.single;
+      final text = await readBankFile(file);
+      final current = bank;
+      final preview = previewImport(
+        text,
+        QuestionBank(
+          id: current.id,
+          name: current.name,
+          source: current.source ?? file.name,
+          questions: current.questions,
+          pendingAnswers: current.pendingAnswers,
+          pendingExplanations: current.pendingExplanations,
+        ),
+        kind,
+      );
+      if (!mounted) return;
+      final agreed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('导入预览'),
+          content: SizedBox(
+            width: 500,
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                Text(
+                  '可保存 ${preview.changed} 条记录 · 待核对 ${preview.issues.length} 条',
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '保存后可练习 ${preview.bank.readyCount} 道，待补答案 ${preview.bank.length - preview.bank.readyCount} 道。',
+                ),
+                if (preview.bank.pendingAnswers.isNotEmpty ||
+                    preview.bank.pendingExplanations.isNotEmpty)
+                  const Text('尚未匹配的答案或解析会保留，导入对应题目时自动匹配。'),
+                if (preview.issues.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  const Text('以下记录需修正后重导。'),
+                  for (final issue in preview.issues) Text(issue),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('返回'),
+            ),
+            if (preview.changed > 0)
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('保存记录'),
+              ),
+          ],
+        ),
+      );
+      if (agreed != true) return;
+      await widget.repo.addBank(preview.bank);
+      _message('已保存导入记录');
+    } on FormatException catch (error) {
+      _message(error.message.toString());
+    } catch (_) {
+      _message('读取或保存失败，请检查文件和设备存储。');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _images(Question question) async {
+    setState(() => _busy = true);
+    try {
+      final selection = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['png', 'jpeg', 'jpg', 'webp'],
+        allowMultiple: true,
+      );
+      if (selection == null) return;
+      final images = [...question.explanationImages];
+      for (final file in selection.files) {
+        final path = file.path;
+        if (path == null || file.size > 5 * 1024 * 1024 || images.length >= 8) {
+          throw const FormatException('每题最多 8 张解析图片，每张最大 5 MB。');
+        }
+        images.add(base64Encode(await File(path).readAsBytes()));
+      }
+      await _replaceQuestion(question.copyWith(explanationImages: images));
+      _message('解析图片已保存');
+    } on FormatException catch (error) {
+      _message(error.message.toString());
+    } catch (_) {
+      _message('保存图片失败');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _replaceQuestion(Question question) async {
+    final current = bank;
+    await widget.repo.addBank(
+      QuestionBank(
+        id: current.id,
+        name: current.name,
+        source: current.source,
+        pendingAnswers: current.pendingAnswers,
+        pendingExplanations: current.pendingExplanations,
+        questions: [
+          for (final item in current.questions)
+            if (item.id == question.id) question else item,
+        ],
+      ),
+    );
+  }
+
+  void _format() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('推荐导入格式'),
+        content: const SingleChildScrollView(
+          child: SelectableText(
+            '使用 UTF-8 TXT。整体导入示例：\n\n题号：Q001\n题型：多选\n题干：以下哪些是偶数？\n'
+            'A. 2\nB. 3\nC. 4\nD. 5\n答案：AC\n解析：能被 2 整除。\n\n'
+            '分别补录时保留题号，只写需要导入的字段。'
+            '判断题可写「题型：判断」和「答案：正确」，选项自动设为正确和错误。\n\n'
+            '支持单选、多选、判断。大题及主观题暂不支持作答和判分。'
+            'PDF 可识别文字层，解析图片可以在题目右侧添加。',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = bank;
+    final questions = current.questions
+        .where(
+          (q) =>
+              q.id.toLowerCase().contains(_filter) ||
+              q.stem.toLowerCase().contains(_filter),
+        )
+        .toList();
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(current.name),
+        actions: [
+          IconButton(
+            onPressed: _format,
+            icon: const Icon(Icons.help_outline),
+            tooltip: '导入格式',
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _import(ImportKind.complete),
+                    child: const Text('整体导入'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _import(ImportKind.questions),
+                    child: const Text('仅导入题目'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _busy ? null : () => _import(ImportKind.answers),
+                    child: const Text('导入答案'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _busy
+                        ? null
+                        : () => _import(ImportKind.explanations),
+                    child: const Text('导入文字解析'),
+                  ),
+                ],
+              ),
+              if (_busy) const LinearProgressIndicator(),
+              const SizedBox(height: 12),
+              Text(
+                '可练习 ${current.readyCount} 道 · 待补答案 ${current.length - current.readyCount} 道',
+              ),
+              if (current.pendingAnswers.isNotEmpty ||
+                  current.pendingExplanations.isNotEmpty)
+                Text(
+                  '待匹配答案 ${current.pendingAnswers.length} 条 · 待匹配解析 ${current.pendingExplanations.length} 条',
+                ),
+              const SizedBox(height: 8),
+              TextField(
+                decoration: const InputDecoration(
+                  labelText: '搜索题号或题干',
+                  prefixIcon: Icon(Icons.search),
+                ),
+                onChanged: (value) =>
+                    setState(() => _filter = value.trim().toLowerCase()),
+              ),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: questions.length,
+                  itemBuilder: (context, index) {
+                    final q = questions[index];
+                    return ListTile(
+                      title: Text(
+                        q.stem,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(
+                        q.id +
+                            (q.answer.isEmpty ? ' · 缺答案' : '') +
+                            (q.explanationImages.isEmpty ? '' : ' · 有解析图片'),
+                      ),
+                      onTap: () => _showQuestion(q),
+                      trailing: IconButton(
+                        onPressed: _busy ? null : () => _images(q),
+                        icon: const Icon(Icons.add_photo_alternate_outlined),
+                        tooltip: '添加解析图片',
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showQuestion(Question question) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(question.id),
+        content: SizedBox(
+          width: 560,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SelectableText(question.stem),
+                for (final indexed in question.options.indexed)
+                  Text(
+                    '${String.fromCharCode(65 + indexed.$1)}. ${indexed.$2}',
+                  ),
+                const SizedBox(height: 8),
+                Text(
+                  question.answer.isEmpty
+                      ? '待补答案'
+                      : '答案：${question.answer.map((i) => String.fromCharCode(65 + i)).join('、')}',
+                ),
+                if (question.explanation != null)
+                  SelectableText(question.explanation!),
+                ExplanationMedia(question: question),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+}

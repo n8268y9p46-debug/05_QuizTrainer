@@ -1,14 +1,3 @@
-// ============================================================================
-// services/bank_repository.dart —— 题库仓库与导入器（空壳）
-//
-// 目前只提供：
-//   · 内存中的题库列表 + 变更通知；
-//   · 三个导入入口的**空实现**（题目 / 答案 / 解析分别导入，或单文件导入）；
-//   · 一个内置的示例题库，方便先把界面跑起来。
-//
-// 你只需要补 parseXxx()：把文件内容转成 List<Question> 即可，其余不用动。
-// ============================================================================
-
 import 'dart:convert';
 import 'dart:io';
 
@@ -17,200 +6,98 @@ import 'package:flutter/foundation.dart';
 import '../models.dart';
 
 class BankRepository extends ChangeNotifier {
+  final File? file;
   final List<QuestionBank> _banks = [];
+  Future<void> _pending = Future.value();
+
+  BankRepository({this.file});
 
   List<QuestionBank> get banks => List.unmodifiable(_banks);
 
   QuestionBank? byId(String id) {
-    for (final b in _banks) {
-      if (b.id == id) return b;
+    for (final bank in _banks) {
+      if (bank.id == id) return bank;
     }
     return null;
   }
 
-  void addBank(QuestionBank bank) {
-    _banks.removeWhere((b) => b.id == bank.id);
-    _banks.add(bank);
-    notifyListeners();
+  Future<void> load() async {
+    final storage = file;
+    if (storage == null || !await storage.exists()) return;
+    final rows = jsonDecode(await storage.readAsString()) as List;
+    final banks = rows
+        .map(
+          (row) => QuestionBank(
+            id: row['id'] as String,
+            name: row['name'] as String,
+            source: row['source'] as String?,
+            pendingAnswers:
+                (row['pendingAnswers'] as Map?)?.cast<String, Object?>() ??
+                const {},
+            pendingExplanations:
+                (row['pendingExplanations'] as Map?)?.cast<String, String>() ??
+                const {},
+            questions: (row['questions'] as List)
+                .map((q) => Question.fromMap(q as Map<String, dynamic>))
+                .toList(),
+          ),
+        )
+        .toList();
+    _banks.addAll(banks);
   }
 
-  void removeBank(String id) {
-    _banks.removeWhere((b) => b.id == id);
-    notifyListeners();
-  }
+  void addDemo() => _banks.add(demoBank());
 
-  // --------------------------------------------------------------------------
-  // 导入入口（三个都是空壳，按需实现）
-  // --------------------------------------------------------------------------
-
-  /// 只导入题目（没有答案时，题目只能用来背题，不能判分）。
-  ///
-  /// 典型做法：
-  ///   1. 读取文件（txt / csv / json / xlsx 皆可，看你的题库格式）；
-  ///   2. 逐行/逐条解析成 Map；
-  ///   3. 调用 parseQuestions() 转成 Question；
-  ///   4. addBank()。
-  Future<QuestionBank?> importQuestionsOnly(File file, {String? name}) async {
-    // TODO(import): 解析题干与选项，答案留空。
-    final text = await file.readAsString();
-    final questions = parseQuestions(text, answerKey: null);
-    if (questions.isEmpty) return null;
-    final bank = QuestionBank(
-      id: 'bank_${DateTime.now().millisecondsSinceEpoch}',
-      name: name ?? _baseName(file),
-      source: file.path,
-      questions: questions,
-    );
-    addBank(bank);
-    return bank;
-  }
-
-  /// 导入「答案文件」，按题号合并到指定题库。
-  ///
-  /// 常见格式就是一行一个「题号,答案」，例如：1,A ；2,BC。
-  Future<int> importAnswerKey(File file, String bankId) async {
-    // TODO(import): 解析答案文件，把答案合并进已有题库。
-    return 0;
-  }
-
-  /// 导入「解析文件」，按题号合并到指定题库。
-  Future<int> importExplanations(File file, String bankId) async {
-    // TODO(import): 解析解析文件，合并进已有题库的 explanation 字段。
-    return 0;
-  }
-
-  /// 单文件导入：题目 + 答案 + 解析在同一个文件里。
-  ///
-  /// 这是最省事的方式，建议优先实现。
-  /// 支持 json 与「纯文本分块」两种写法，见 docs/EXTENDING.md。
-  Future<QuestionBank?> importSingleFile(File file, {String? name}) async {
-    final text = await file.readAsString();
-    List<Question> questions;
-    if (text.trimLeft().startsWith('[') || text.trimLeft().startsWith('{')) {
-      // JSON： [{ "stem": ..., "options": [...], "answer": ["A"] }, ...]
-      final data = jsonDecode(text);
-      final list = data is List ? data : (data['questions'] as List? ?? const []);
-      questions = [
-        for (var i = 0; i < list.length; i++)
-          Question.fromMap((list[i] as Map).cast<String, dynamic>(),
-              fallbackId: 'q${i + 1}'),
-      ];
+  Future<void> addBank(QuestionBank bank) => _update((banks) {
+    final index = banks.indexWhere((entry) => entry.id == bank.id);
+    if (index < 0) {
+      banks.add(bank);
     } else {
-      questions = parseQuestions(text);
+      banks[index] = bank;
     }
-    if (questions.isEmpty) return null;
-    final bank = QuestionBank(
-      id: 'bank_${DateTime.now().millisecondsSinceEpoch}',
-      name: name ?? _baseName(file),
-      source: file.path,
-      questions: questions,
-    );
-    addBank(bank);
-    return bank;
-  }
+  });
 
-  // --------------------------------------------------------------------------
-  // 解析器（空壳）
-  // --------------------------------------------------------------------------
+  Future<void> removeBank(String id) =>
+      _update((banks) => banks.removeWhere((bank) => bank.id == id));
 
-  /// 把纯文本转成题目列表。
-  ///
-  /// 约定一个「最短可用」的格式，剩下的按你的题库调整：
-  ///
-  ///     1. 以下哪个是正确的？
-  ///     A. 选项一
-  ///     B. 选项二
-  ///     C. 选项三
-  ///     D. 选项四
-  ///     答案：B
-  ///     解析：因为……
-  ///
-  /// 这里先只实现这个最小格式，其他格式请自行扩展。
-  List<Question> parseQuestions(String text, {Map<String, String>? answerKey}) {
-    // TODO(import): 换行符、全角空格、题号格式都可能不同，按实际题库完善。
-    final lines = const LineSplitter().convert(text);
-    final out = <Question>[];
-    String? stem;
-    final options = <String>[];
-    String? answer;
-    String? explanation;
-    var seq = 0;
-
-    void flush() {
-      if (stem == null || options.isEmpty) {
-        stem = null;
-        options.clear();
-        answer = null;
-        explanation = null;
-        return;
+  Future<void> _update(void Function(List<QuestionBank>) operation) {
+    final write = _pending.then((_) async {
+      final next = List<QuestionBank>.of(_banks);
+      operation(next);
+      final storage = file;
+      if (storage != null) {
+        final temporary = File('${storage.path}.tmp');
+        await temporary.writeAsString(
+          jsonEncode([
+            for (final bank in next)
+              {
+                'id': bank.id,
+                'name': bank.name,
+                'source': bank.source,
+                'pendingAnswers': bank.pendingAnswers,
+                'pendingExplanations': bank.pendingExplanations,
+                'questions': bank.questions.map((q) => q.toMap()).toList(),
+              },
+          ]),
+          flush: true,
+        );
+        await temporary.rename(storage.path);
       }
-      seq++;
-      final a = answer ?? answerKey?[seq.toString()];
-      out.add(Question(
-        id: 'q$seq',
-        type: (a ?? '').length > 1 ? QuestionType.multiple : QuestionType.single,
-        stem: stem!.trim(),
-        options: List.of(options),
-        answer: _lettersToIndices(a),
-        explanation: explanation,
-      ));
-      stem = null;
-      options.clear();
-      answer = null;
-      explanation = null;
-    }
-
-    for (final raw in lines) {
-      final line = raw.trim();
-      if (line.isEmpty) continue;
-      if (_isOptionLine(line)) {
-        options.add(_stripOptionPrefix(line));
-      } else if (line.startsWith('答案') || line.startsWith('Answer')) {
-        answer = line.split(RegExp('[:：]')).last.trim();
-      } else if (line.startsWith('解析') || line.startsWith('Explanation')) {
-        explanation = line.split(RegExp('[:：]')).last.trim();
-      } else {
-        flush();
-        stem = line;
-      }
-    }
-    flush();
-    return out;
+      _banks
+        ..clear()
+        ..addAll(next);
+      notifyListeners();
+    });
+    _pending = write.catchError((Object _) {});
+    return write;
   }
 
-  static bool _isOptionLine(String line) =>
-      RegExp(r'^[A-Ha-h][\.、\)）]\s*').hasMatch(line);
-
-  static String _stripOptionPrefix(String line) =>
-      line.replaceFirst(RegExp(r'^[A-Ha-h][\.、\)）]\s*'), '');
-
-  static Set<int> _lettersToIndices(String? letters) {
-    if (letters == null) return {};
-    final out = <int>{};
-    for (final ch in letters.toUpperCase().split('')) {
-      final c = ch.codeUnitAt(0);
-      if (c >= 65 && c <= 72) out.add(c - 65);
-    }
-    return out;
-  }
-
-  static String _baseName(File f) {
-    final p = f.path.replaceAll('\\', '/').split('/');
-    var n = p.isEmpty ? '未命名题库' : p.last;
-    final dot = n.lastIndexOf('.');
-    if (dot > 0) n = n.substring(0, dot);
-    return n;
-  }
-
-  // --------------------------------------------------------------------------
-  // 示例题库：只为让界面有东西可看，正式使用请删掉或用真实导入替换。
-  // --------------------------------------------------------------------------
   QuestionBank demoBank() {
-    return QuestionBank(
+    return const QuestionBank(
       id: 'demo',
       name: '示例题库（10 题）',
       source: '内置',
-      questions: const [
+      questions: [
         Question(
           id: 'd1',
           type: QuestionType.single,
@@ -292,12 +179,7 @@ class BankRepository extends ChangeNotifier {
           id: 'd9',
           type: QuestionType.single,
           stem: '演示：多选题判分时，正确做法是？',
-          options: [
-            '选中任意一个正确项即得分',
-            '必须与正确答案完全一致',
-            '选多了也算对',
-            '不选算对',
-          ],
+          options: ['选中任意一个正确项即得分', '必须与正确答案完全一致', '选多了也算对', '不选算对'],
           answer: {1},
         ),
         Question(

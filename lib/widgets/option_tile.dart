@@ -5,7 +5,7 @@
 // 想改选项样式只改这里，考试页与复盘页都用同一个组件。
 // ============================================================================
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../app_theme.dart';
 
@@ -81,7 +81,10 @@ class OptionTile extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-              border: Border.all(color: _border, width: state == OptionState.normal ? 1 : 1.6),
+              border: Border.all(
+                color: _border,
+                width: state == OptionState.normal ? 1 : 1.6,
+              ),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,

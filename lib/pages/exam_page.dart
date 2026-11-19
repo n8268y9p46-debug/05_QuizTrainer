@@ -10,14 +10,16 @@
 // ============================================================================
 
 import 'dart:async';
-import 'dart:ui' show FontFeature;
+
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../app_theme.dart';
 import '../exam_engine.dart';
 import '../models.dart';
+import '../services/explanation_service.dart';
+import '../widgets/ai_explanation.dart';
 import '../widgets/option_tile.dart';
 import 'result_page.dart';
 
@@ -25,7 +27,13 @@ class ExamPage extends StatefulWidget {
   final QuestionBank bank;
   final ExamConfig config;
 
-  const ExamPage({super.key, required this.bank, required this.config});
+  final ExplanationService? explanations;
+  const ExamPage({
+    super.key,
+    required this.bank,
+    required this.config,
+    this.explanations,
+  });
 
   @override
   State<ExamPage> createState() => _ExamPageState();
@@ -39,6 +47,7 @@ class _ExamPageState extends State<ExamPage> {
   Timer? _ticker;
   final Set<int> _revealed = {}; // 纠错模式下已揭晓的题号
   bool _submitting = false;
+  bool _confirming = false;
 
   bool get _practice => _session.config.mode == ExamMode.practice;
 
@@ -47,7 +56,10 @@ class _ExamPageState extends State<ExamPage> {
     super.initState();
     _engine = ExamEngine(rng: Random());
     final picked = _engine.selectQuestions(widget.bank, widget.config);
-    final prepared = _engine.prepare(picked, shuffle: widget.config.shuffleOptions);
+    final prepared = _engine.prepare(
+      picked,
+      shuffle: widget.config.shuffleOptions,
+    );
     _session = ExamSession(config: widget.config, questions: prepared);
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
@@ -72,10 +84,14 @@ class _ExamPageState extends State<ExamPage> {
 
     return PopScope(
       canPop: false,
-      onPopInvoked: (didPop) async {
-        if (didPop) return;
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || _confirming || _submitting) return;
+        _confirming = true;
         final leave = await _confirmLeave();
-        if (leave == true && mounted) Navigator.of(context).pop();
+        _confirming = false;
+        if (leave == true && mounted && !_submitting) {
+          Navigator.of(this.context).pop();
+        }
       },
       child: Scaffold(
         appBar: AppBar(
@@ -106,16 +122,28 @@ class _ExamPageState extends State<ExamPage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(q.question.stem,
-                                    style: const TextStyle(fontSize: 16, height: 1.6)),
+                                Text(
+                                  q.question.stem,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    height: 1.6,
+                                  ),
+                                ),
                                 const SizedBox(height: 16),
                                 for (var i = 0; i < q.options.length; i++)
                                   OptionTile(
                                     index: i,
                                     text: q.options[i],
                                     isMultiple: q.isMultiple,
-                                    state: _optionState(q, i, selected, showAnswer),
-                                    onTap: showAnswer ? null : () => _toggle(i, q),
+                                    state: _optionState(
+                                      q,
+                                      i,
+                                      selected,
+                                      showAnswer,
+                                    ),
+                                    onTap: showAnswer
+                                        ? null
+                                        : () => _toggle(i, q),
                                   ),
                                 if (_practice && !showAnswer)
                                   Align(
@@ -123,7 +151,9 @@ class _ExamPageState extends State<ExamPage> {
                                     child: FilledButton(
                                       onPressed: selected.isEmpty
                                           ? null
-                                          : () => setState(() => _revealed.add(_index)),
+                                          : () => setState(
+                                              () => _revealed.add(_index),
+                                            ),
                                       child: const Text('确认本题'),
                                     ),
                                   ),
@@ -146,7 +176,12 @@ class _ExamPageState extends State<ExamPage> {
   }
 
   // --------------------------------------------------------------------------
-  OptionState _optionState(PreparedQuestion q, int i, Set<int> selected, bool reveal) {
+  OptionState _optionState(
+    PreparedQuestion q,
+    int i,
+    Set<int> selected,
+    bool reveal,
+  ) {
     if (reveal) {
       final correct = q.correctDisplayIndices;
       if (correct.contains(i)) return OptionState.correct;
@@ -187,23 +222,32 @@ class _ExamPageState extends State<ExamPage> {
         children: [
           Row(
             children: [
-              Icon(ok ? Icons.check_circle : Icons.cancel,
-                  color: ok ? AppColors.ok : AppColors.bad, size: 18),
+              Icon(
+                ok ? Icons.check_circle : Icons.cancel,
+                color: ok ? AppColors.ok : AppColors.bad,
+                size: 18,
+              ),
               const SizedBox(width: 6),
-              Text(ok ? '回答正确' : '回答错误',
-                  style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: ok ? AppColors.ok : AppColors.bad)),
+              Text(
+                ok ? '回答正确' : '回答错误',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: ok ? AppColors.ok : AppColors.bad,
+                ),
+              ),
               const Spacer(),
-              Text('正确答案：${ExamEngine.lettersOf(q.correctDisplayIndices)}',
-                  style: const TextStyle(fontSize: 12)),
+              Text(
+                '正确答案：${ExamEngine.lettersOf(q.correctDisplayIndices)}',
+                style: const TextStyle(fontSize: 12),
+              ),
             ],
           ),
-          if ((q.question.explanation ?? '').isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(q.question.explanation!,
-                style: const TextStyle(fontSize: 13, height: 1.6)),
-          ],
+          AiExplanation(
+            key: ValueKey(_index),
+            service: widget.explanations,
+            bankId: widget.bank.id,
+            question: q.question,
+          ),
         ],
       ),
     );
@@ -215,11 +259,13 @@ class _ExamPageState extends State<ExamPage> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
-            color: q.isMultiple ? const Color(0xFFE3F2FD) : AppColors.primarySoft,
+            color: q.isMultiple
+                ? const Color(0xFFE3F2FD)
+                : AppColors.primarySoft,
             borderRadius: BorderRadius.circular(999),
           ),
           child: Text(
-            q.isMultiple ? '多选题' : '单选题',
+            q.question.type.label,
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
@@ -228,8 +274,10 @@ class _ExamPageState extends State<ExamPage> {
           ),
         ),
         const SizedBox(width: 8),
-        Text('第 ${_index + 1} / ${_session.questions.length} 题',
-            style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+        Text(
+          '第 ${_index + 1} / ${_session.questions.length} 题',
+          style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+        ),
       ],
     );
   }
@@ -249,8 +297,10 @@ class _ExamPageState extends State<ExamPage> {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
           child: Row(
             children: [
-              Text('已答 $done / $total',
-                  style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+              Text(
+                '已答 $done / $total',
+                style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+              ),
               const Spacer(),
               TextButton.icon(
                 onPressed: _showCard,
@@ -270,7 +320,7 @@ class _ExamPageState extends State<ExamPage> {
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
       decoration: BoxDecoration(
         color: Theme.of(context).scaffoldBackgroundColor,
-        border: Border(top: BorderSide(color: AppColors.divider)),
+        border: const Border(top: BorderSide(color: AppColors.divider)),
       ),
       child: Row(
         children: [
@@ -282,7 +332,9 @@ class _ExamPageState extends State<ExamPage> {
           const SizedBox(width: 10),
           Expanded(
             child: FilledButton(
-              onPressed: last ? () => _submit() : () => setState(() => _index++),
+              onPressed: last
+                  ? () => _submit()
+                  : () => setState(() => _index++),
               child: Text(last ? '交卷' : '下一题'),
             ),
           ),
@@ -321,17 +373,19 @@ class _ExamPageState extends State<ExamPage> {
                   color: current
                       ? AppColors.primary
                       : answered
-                          ? AppColors.primarySoft
-                          : Colors.transparent,
+                      ? AppColors.primarySoft
+                      : Colors.transparent,
                   border: Border.all(
                     color: current ? AppColors.primary : AppColors.divider,
                   ),
                 ),
-                child: Text('${i + 1}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: current ? Colors.white : AppColors.ink,
-                    )),
+                child: Text(
+                  '${i + 1}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: current ? Colors.white : AppColors.ink,
+                  ),
+                ),
               ),
             );
           },
@@ -347,42 +401,69 @@ class _ExamPageState extends State<ExamPage> {
         title: const Text('要离开吗？'),
         content: const Text('当前作答不会被保存。'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('继续答题')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('离开')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('继续答题'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('离开'),
+          ),
         ],
       ),
     );
   }
 
   Future<void> _submit({bool auto = false}) async {
-    if (_submitting) return;
+    if (_submitting || (!auto && _confirming)) return;
     if (!auto) {
+      _confirming = true;
       final ok = await showDialog<bool>(
         context: context,
         builder: (_) => AlertDialog(
           title: const Text('确认交卷'),
-          content: Text('已答 ${_session.answeredCount} / ${_session.questions.length} 题，'
-              '未作答的题将计为未答。'),
+          content: Text(
+            '已答 ${_session.answeredCount} / ${_session.questions.length} 题，'
+            '未作答的题将计为未答。',
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('再检查一下')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('交卷')),
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('再检查一下'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('交卷'),
+            ),
           ],
         ),
       );
-      if (ok != true) return;
+      _confirming = false;
+      if (ok != true || _submitting || !mounted) return;
     }
     _submitting = true;
     _ticker?.cancel();
     final result = _engine.score(_session);
     if (!mounted) return;
-    Navigator.of(context).pushReplacement(MaterialPageRoute(
-      builder: (_) => ResultPage(
-        bank: widget.bank,
-        session: _session,
-        result: result,
-        engine: _engine,
+    final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      navigator.popUntil((item) => item == route);
+    }
+    final now = DateTime.now();
+    final ended = now.isAfter(_session.deadline) ? _session.deadline : now;
+    navigator.pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => ResultPage(
+          bank: widget.bank,
+          session: _session,
+          result: result,
+          engine: _engine,
+          used: ended.difference(_session.startedAt),
+          explanations: widget.explanations,
+        ),
       ),
-    ));
+    );
   }
 }
 
@@ -404,16 +485,21 @@ class _TimerChip extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.timer_outlined,
-              size: 16, color: low ? AppColors.bad : AppColors.primary),
+          Icon(
+            Icons.timer_outlined,
+            size: 16,
+            color: low ? AppColors.bad : AppColors.primary,
+          ),
           const SizedBox(width: 6),
-          Text('$mm:$ss',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                fontFeatures: const [FontFeature.tabularFigures()],
-                color: low ? AppColors.bad : AppColors.primary,
-              )),
+          Text(
+            '$mm:$ss',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+              color: low ? AppColors.bad : AppColors.primary,
+            ),
+          ),
         ],
       ),
     );

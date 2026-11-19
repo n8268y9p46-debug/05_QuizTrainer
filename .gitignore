@@ -9,10 +9,8 @@ build/
 .flutter-plugins
 .flutter-plugins-dependencies
 
-# 平台生成目录（由 flutter create 生成，不纳入版本管理）
-android/
+# 尚未支持的平台
 ios/
-windows/
 macos/
 linux/
 web/

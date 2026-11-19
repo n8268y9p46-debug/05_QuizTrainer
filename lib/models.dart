@@ -9,7 +9,14 @@
 // ============================================================================
 
 /// 题型。目前只区分单选/多选，后续如需判断、填空、主观题，在这里追加。
-enum QuestionType { single, multiple }
+enum QuestionType {
+  single('单选题'),
+  multiple('多选题'),
+  judgment('判断题');
+
+  final String label;
+  const QuestionType(this.label);
+}
 
 QuestionType questionTypeFromString(String? s) {
   final v = (s ?? '').toLowerCase();
@@ -37,6 +44,8 @@ class Question {
 
   /// 原题解析，可为空（导入时未必带解析）。
   final String? explanation;
+  final List<String> explanationImages;
+  final int? sourcePage;
 
   final String? subject; // 科目
   final String? category; // 章节 / 知识点分类
@@ -48,6 +57,8 @@ class Question {
     required this.options,
     required this.answer,
     this.explanation,
+    this.explanationImages = const [],
+    this.sourcePage,
     this.subject,
     this.category,
   });
@@ -76,26 +87,33 @@ class Question {
       id: (m['id'] ?? fallbackId).toString(),
       type: m['type'] is QuestionType
           ? m['type'] as QuestionType
+          : m['type'] == 'judgment'
+          ? QuestionType.judgment
           : questionTypeFromString(m['type']?.toString()),
       stem: (m['stem'] ?? m['question'] ?? '').toString(),
       options: options,
       answer: answer,
       explanation: m['explanation']?.toString(),
+      explanationImages:
+          (m['explanationImages'] as List?)?.cast<String>() ?? const [],
+      sourcePage: m['sourcePage'] as int?,
       subject: m['subject']?.toString(),
       category: m['category']?.toString(),
     );
   }
 
   Map<String, dynamic> toMap() => {
-        'id': id,
-        'type': type == QuestionType.multiple ? 'multiple' : 'single',
-        'stem': stem,
-        'options': options,
-        'answer': answer.toList()..sort(),
-        'explanation': explanation,
-        'subject': subject,
-        'category': category,
-      };
+    'id': id,
+    'type': type.name,
+    'stem': stem,
+    'options': options,
+    'answer': answer.toList()..sort(),
+    'explanation': explanation,
+    'explanationImages': explanationImages,
+    'sourcePage': sourcePage,
+    'subject': subject,
+    'category': category,
+  };
 
   Question copyWith({
     String? id,
@@ -104,6 +122,7 @@ class Question {
     List<String>? options,
     Set<int>? answer,
     String? explanation,
+    List<String>? explanationImages,
     String? subject,
     String? category,
   }) {
@@ -114,6 +133,8 @@ class Question {
       options: options ?? this.options,
       answer: answer ?? this.answer,
       explanation: explanation ?? this.explanation,
+      explanationImages: explanationImages ?? this.explanationImages,
+      sourcePage: sourcePage,
       subject: subject ?? this.subject,
       category: category ?? this.category,
     );
@@ -143,23 +164,35 @@ class QuestionBank {
   final String? source;
 
   final List<Question> questions;
+  final Map<String, Object?> pendingAnswers;
+  final Map<String, String> pendingExplanations;
 
   const QuestionBank({
     required this.id,
     required this.name,
     required this.questions,
     this.source,
+    this.pendingAnswers = const {},
+    this.pendingExplanations = const {},
   });
 
   int get length => questions.length;
 
-  int get singleCount => questions.where((q) => q.type == QuestionType.single).length;
+  int get singleCount =>
+      questions.where((q) => q.type != QuestionType.multiple).length;
 
   int get multipleCount =>
       questions.where((q) => q.type == QuestionType.multiple).length;
 
-  List<Question> byType(QuestionType t) =>
-      questions.where((q) => q.type == t).toList();
+  List<Question> byType(QuestionType t) => questions
+      .where(
+        (q) =>
+            q.type == t ||
+            (t == QuestionType.single && q.type == QuestionType.judgment),
+      )
+      .toList();
+
+  int get readyCount => questions.where((q) => q.answer.isNotEmpty).length;
 }
 
 /// 抽题的两种口径：按比例 / 按绝对数量。
@@ -170,9 +203,8 @@ enum ExamMode { exam, practice }
 
 extension ExamModeLabel on ExamMode {
   String get label => this == ExamMode.exam ? '考卷模式' : '纠错模式';
-  String get description => this == ExamMode.exam
-      ? '交卷后统一查看答案与解析'
-      : '每答一题立刻显示对错';
+  String get description =>
+      this == ExamMode.exam ? '交卷后统一查看答案与解析' : '每答一题立刻显示对错';
 }
 
 /// 本场考试的配置。
@@ -212,30 +244,30 @@ class ExamConfig {
   });
 
   Map<String, dynamic> toMap() => {
-        'bankId': bankId,
-        'totalCount': totalCount,
-        'selectionMode': selectionMode.name,
-        'singleRatio': singleRatio,
-        'singleCount': singleCount,
-        'multipleCount': multipleCount,
-        'durationMinutes': durationMinutes,
-        'shuffleOptions': shuffleOptions,
-        'mode': mode.name,
-      };
+    'bankId': bankId,
+    'totalCount': totalCount,
+    'selectionMode': selectionMode.name,
+    'singleRatio': singleRatio,
+    'singleCount': singleCount,
+    'multipleCount': multipleCount,
+    'durationMinutes': durationMinutes,
+    'shuffleOptions': shuffleOptions,
+    'mode': mode.name,
+  };
 
   factory ExamConfig.fromMap(Map<String, dynamic> m) => ExamConfig(
-        bankId: (m['bankId'] ?? '').toString(),
-        totalCount: (m['totalCount'] as num?)?.toInt() ?? 40,
-        selectionMode: m['selectionMode'] == 'absolute'
-            ? SelectionMode.absolute
-            : SelectionMode.ratio,
-        singleRatio: (m['singleRatio'] as num?)?.toDouble() ?? 0.5,
-        singleCount: (m['singleCount'] as num?)?.toInt() ?? 20,
-        multipleCount: (m['multipleCount'] as num?)?.toInt() ?? 20,
-        durationMinutes: (m['durationMinutes'] as num?)?.toInt() ?? 60,
-        shuffleOptions: m['shuffleOptions'] as bool? ?? true,
-        mode: m['mode'] == 'practice' ? ExamMode.practice : ExamMode.exam,
-      );
+    bankId: (m['bankId'] ?? '').toString(),
+    totalCount: (m['totalCount'] as num?)?.toInt() ?? 40,
+    selectionMode: m['selectionMode'] == 'absolute'
+        ? SelectionMode.absolute
+        : SelectionMode.ratio,
+    singleRatio: (m['singleRatio'] as num?)?.toDouble() ?? 0.5,
+    singleCount: (m['singleCount'] as num?)?.toInt() ?? 20,
+    multipleCount: (m['multipleCount'] as num?)?.toInt() ?? 20,
+    durationMinutes: (m['durationMinutes'] as num?)?.toInt() ?? 60,
+    shuffleOptions: m['shuffleOptions'] as bool? ?? true,
+    mode: m['mode'] == 'practice' ? ExamMode.practice : ExamMode.exam,
+  );
 }
 
 /// 一道「已准备好展示」的题：包含选项的展示顺序。

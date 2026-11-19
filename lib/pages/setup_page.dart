@@ -9,7 +9,7 @@
 //   · 想做「历史配置记忆」→ 已经通过 SettingsService 回填。
 // ============================================================================
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../app_theme.dart';
 import '../models.dart';
@@ -95,7 +95,8 @@ class _SetupPageState extends State<SetupPage> {
                             onTap: () => setState(() => _mode = m),
                           ),
                         ),
-                        if (m != ExamMode.values.last) const SizedBox(width: 12),
+                        if (m != ExamMode.values.last)
+                          const SizedBox(width: 12),
                       ],
                     ],
                   ),
@@ -115,13 +116,19 @@ class _SetupPageState extends State<SetupPage> {
                       ),
                     ],
                     selected: {_selMode},
-                    onSelectionChanged: (s) => setState(() => _selMode = s.first),
+                    onSelectionChanged: (s) =>
+                        setState(() => _selMode = s.first),
                   ),
                   const SizedBox(height: 16),
-                  if (_selMode == SelectionMode.ratio) _ratioControls() else _absoluteControls(),
+                  if (_selMode == SelectionMode.ratio)
+                    _ratioControls()
+                  else
+                    _absoluteControls(),
                   const SizedBox(height: 12),
-                  _hint('本场将抽取：单选 $_effectiveSingle 题 · 多选 $_effectiveMulti 题 '
-                      '（共 $_effectiveTotal 题）'),
+                  _hint(
+                    '本场将抽取：单选 $_effectiveSingle 题 · 多选 $_effectiveMulti 题 '
+                    '（共 $_effectiveTotal 题）',
+                  ),
                 ]),
                 _section('考试时长', [
                   Row(
@@ -133,14 +140,17 @@ class _SetupPageState extends State<SetupPage> {
                           max: 240,
                           divisions: 47,
                           label: '$_duration 分钟',
-                          onChanged: (v) => setState(() => _duration = v.round()),
+                          onChanged: (v) =>
+                              setState(() => _duration = v.round()),
                         ),
                       ),
                       SizedBox(
                         width: 96,
-                        child: Text('$_duration 分钟',
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(fontWeight: FontWeight.w600)),
+                        child: Text(
+                          '$_duration 分钟',
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
                       ),
                     ],
                   ),
@@ -152,9 +162,11 @@ class _SetupPageState extends State<SetupPage> {
                     value: _shuffle,
                     onChanged: (v) => setState(() => _shuffle = v),
                     title: const Text('打乱选项顺序'),
-                    subtitle: Text(_shuffle
-                        ? '模拟考建议开启：原本 A/B/C/D 会随机换位'
-                        : '保持题库原始顺序，适合背题与复盘'),
+                    subtitle: Text(
+                      _shuffle
+                          ? '模拟考建议开启：原本 A/B/C/D 会随机换位'
+                          : '保持题库原始顺序，适合背题与复盘',
+                    ),
                   ),
                 ]),
                 const SizedBox(height: 8),
@@ -163,14 +175,21 @@ class _SetupPageState extends State<SetupPage> {
                   child: FilledButton.icon(
                     onPressed: _valid ? _submit : null,
                     icon: const Icon(Icons.play_arrow_rounded),
-                    label: Text(_valid ? '开始（$_effectiveTotal 题 / $_duration 分钟）' : '请检查题数与时长'),
+                    label: Text(
+                      _valid
+                          ? '开始（$_effectiveTotal 题 / $_duration 分钟）'
+                          : '请检查题数与时长',
+                    ),
                   ),
                 ),
                 const SizedBox(height: 10),
                 Center(
                   child: Text(
                     '题库：${widget.bank.name}',
-                    style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.inkSoft,
+                    ),
                   ),
                 ),
               ],
@@ -193,12 +212,20 @@ class _SetupPageState extends State<SetupPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(widget.bank.name,
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                Text(
+                  widget.bank.name,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 const SizedBox(height: 3),
                 Text(
                   '题库内：单选 $_bankSingle · 多选 $_bankMulti · 合计 ${widget.bank.length}',
-                  style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.inkSoft,
+                  ),
                 ),
               ],
             ),
@@ -218,7 +245,10 @@ class _SetupPageState extends State<SetupPage> {
           children: [
             const Text('总题数'),
             const Spacer(),
-            Text('$_total', style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text(
+              '$_total',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
           ],
         ),
         Slider(
@@ -234,7 +264,10 @@ class _SetupPageState extends State<SetupPage> {
           children: [
             const Text('单选 / 多选 比例'),
             const Spacer(),
-            Text('$single : $multi', style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text(
+              '$single : $multi',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
           ],
         ),
         Slider(
@@ -250,26 +283,45 @@ class _SetupPageState extends State<SetupPage> {
   Widget _absoluteControls() {
     return Row(
       children: [
-        Expanded(child: _countField('单选数量', _singleCount, _bankSingle, (v) => _singleCount = v)),
+        Expanded(
+          child: _countField(
+            '单选数量',
+            _singleCount,
+            _bankSingle,
+            (v) => _singleCount = v,
+          ),
+        ),
         const SizedBox(width: 12),
-        Expanded(child: _countField('多选数量', _multiCount, _bankMulti, (v) => _multiCount = v)),
+        Expanded(
+          child: _countField(
+            '多选数量',
+            _multiCount,
+            _bankMulti,
+            (v) => _multiCount = v,
+          ),
+        ),
       ],
     );
   }
 
-  Widget _countField(String label, int value, int max, ValueChanged<int> onChanged) {
+  Widget _countField(
+    String label,
+    int value,
+    int max,
+    ValueChanged<int> onChanged,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 13, color: AppColors.inkSoft)),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 13, color: AppColors.inkSoft),
+        ),
         const SizedBox(height: 6),
         TextFormField(
           initialValue: '$value',
           keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-            suffixText: '最多 $max',
-            isDense: true,
-          ),
+          decoration: InputDecoration(suffixText: '最多 $max', isDense: true),
           onChanged: (s) {
             final n = int.tryParse(s) ?? 0;
             setState(() => onChanged(n.clamp(0, max).toInt()));
@@ -285,13 +337,18 @@ class _SetupPageState extends State<SetupPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          Text(
+            title,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          ),
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.all(16),
             decoration: AppTheme.cardDecoration(context),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: children,
+            ),
           ),
         ],
       ),
@@ -299,14 +356,19 @@ class _SetupPageState extends State<SetupPage> {
   }
 
   Widget _hint(String text) => Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(text, style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
-      );
+    padding: const EdgeInsets.only(top: 8),
+    child: Text(
+      text,
+      style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+    ),
+  );
 
   void _submit() {
     final cfg = ExamConfig(
       bankId: widget.bank.id,
-      totalCount: _selMode == SelectionMode.ratio ? _total : _singleCount + _multiCount,
+      totalCount: _selMode == SelectionMode.ratio
+          ? _total
+          : _singleCount + _multiCount,
       selectionMode: _selMode,
       singleRatio: _singleRatio,
       singleCount: _effectiveSingle,
@@ -324,7 +386,11 @@ class _ModeCard extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  const _ModeCard({required this.mode, required this.selected, required this.onTap});
+  const _ModeCard({
+    required this.mode,
+    required this.selected,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -347,21 +413,27 @@ class _ModeCard extends StatelessWidget {
             Row(
               children: [
                 Icon(
-                  mode == ExamMode.exam ? Icons.assignment_outlined : Icons.rule,
+                  mode == ExamMode.exam
+                      ? Icons.assignment_outlined
+                      : Icons.rule,
                   size: 20,
                   color: selected ? AppColors.primary : AppColors.inkSoft,
                 ),
                 const SizedBox(width: 8),
-                Text(mode.label,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: selected ? AppColors.primary : null,
-                    )),
+                Text(
+                  mode.label,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: selected ? AppColors.primary : null,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 6),
-            Text(mode.description,
-                style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+            Text(
+              mode.description,
+              style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+            ),
           ],
         ),
       ),

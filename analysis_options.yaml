@@ -1,11 +1,11 @@
 analyzer:
   exclude:
     - build/**
+    - android/**
+    - windows/**
 include: package:flutter_lints/flutter.yaml
 
 linter:
   rules:
-    # 骨架阶段允许 TODO，正式发布前建议打开
-    todo: ignore
     # 保留中文注释的可读性，不强求文档注释
     public_member_api_docs: false

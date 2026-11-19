@@ -1,98 +1,43 @@
-QuizTrainer · 题库训练器
-============================================================
+# QuizTrainer 题库训练器
 
-一个跨平台的做题工具：导入题库 / 答案 / 解析，按比例或绝对数量抽题，
-支持模拟考（交卷后统一出答案）与纠错模式（选完立刻出答案），
-模拟考时选项顺序会被打乱，并预留了 AI 错题解析接口。
+将自己的题库保存在设备上，按题库独立抽题练习。支持单选、多选和判断，判断题计入单选题数。大题和主观题暂不支持作答或判分。
 
-技术栈：Flutter + Dart（一套代码 → Windows EXE / Android APK / 预留 iOS）
-许可：非商业许可（可修改、可分发，禁止商用），详见 LICENSE 与 COPYRIGHT.md。
+## 使用
 
-------------------------------------------------------------
-一、当前状态：骨架（可运行的最小闭环）
-------------------------------------------------------------
-已经能跑通：
-  · 首页题库列表（内置 10 题示例题库）
-  · 本场设置：模式 / 抽题方式（比例 or 数量）/ 时长 / 是否打乱
-  · 答题页：计时、题卡、上下题、交卷
-  · 结果页：得分、正确率、答对/答错/未答
-  · 复盘页：逐题解析、「只看错题」
+1. 在首页新建题库，进入题库后选择「整体导入」或「仅导入题目」。支持 UTF-8 TXT、JSON 和有文字层的 PDF。第一次可以添加示例题库。
+2. 分别导入题目、答案或解析时使用相同题号，顺序不限。暂时无法匹配的答案和解析会保留在该题库。导入预览会显示异常，确认后保存记录。题目有有效答案后才参与练习。
+3. 在题目右侧可以添加 PNG、JPEG 或 WebP 解析图片。原图随题库存在设备上，纠错和复盘都能查看。
+4. 默认显示原题解析并离线运行。AI 设置提供原题解析、AI 解析、混合三种模式。云端需填写 OpenAI 兼容的 HTTPS Chat Completions 接口、模型和自己的 API Key。自动调用和保存解析可分别设置，API Key 只在运行期间保留。
 
-还只是空壳（有界面与接口，逻辑待补）：
-  · 题库导入（三种入口都在，解析器只实现了最小文本格式）
-  · AI 错题解析（提示词已内嵌，网络请求未实现）
-  · 设置持久化（内存实现）
-  · iOS 工程（预留，见 docs/EXTENDING.md）
+推荐 TXT 格式：
 
-------------------------------------------------------------
-二、第一次运行
-------------------------------------------------------------
-本项目只提交了 lib/ 与配置文件，Android / Windows / iOS 的平台目录
-用一条命令生成（Flutter 官方做法，避免把生成文件塞进仓库）：
+~~~text
+题号：Q001
+章节：算术
+题型：多选
+题干：以下哪些是偶数？
+A. 2
+B. 3
+C. 4
+D. 5
+答案：AC
+解析：偶数能被 2 整除。
+~~~
 
-    cd 05_QuizTrainer
-    flutter create . --platforms=windows,android,ios
-    flutter pub get
-    flutter run -d windows      # 或 -d chrome 先看效果
+分别补录时写同样的「题号：Q001」，下一行写「答案：AC」或「解析：……」。JSON 支持题目对象数组或带 `questions` 的对象，记录使用 `id`、`stem`、`type`、`options`、`answer` 和 `explanation`。题型为 `single`、`multiple`、`judgment`。判断题可省略选项并使用「正确」「错误」。PDF 导入使用正文文字层，导入后可按题加解析图。缺图或不规则的题目需对照原始材料核对。
 
-如果只想先看界面，也可以：
+## 构建
 
-    flutter run -d windows      # 桌面
-    flutter run -d <android设备>
+使用 Flutter 3.50.0 和 Dart 3.14。Windows 需要 Visual Studio C++ 桌面工具链，Android 需要可用的 JDK 和 Android SDK。
 
-------------------------------------------------------------
-三、打包
-------------------------------------------------------------
-Windows（EXE 目录，含 exe 与依赖 dll）：
+~~~powershell
+flutter pub get --enforce-lockfile
+flutter analyze
+flutter test
+flutter build windows --release
+flutter build apk --release
+~~~
 
-    flutter build windows --release
-    # 产物：build\windows\x64\runner\Release\
+Windows 运行目录为 `build/windows/x64/runner/Release/`，分发时保留目录内的依赖文件。Android 内测 APK 位于 `build/app/outputs/flutter-apk/app-release.apk`，由模板的调试密钥签名。正式分发需要配置正式签名。
 
-Android（APK）：
-
-    flutter build apk --release
-    # 产物：build\app\outputs\flutter-apk\app-release.apk
-    # 需要 Android SDK 与 JDK；签名配置见官方文档
-
-iOS（预留，必须在 macOS 上）：
-
-    flutter build ios --release
-    # 需要 Xcode 与开发者账号；代码层无需改动
-
-------------------------------------------------------------
-四、目录说明
-------------------------------------------------------------
-    lib/
-      main.dart              入口与主题装配
-      app_theme.dart         配色、圆角、阴影（换肤只改这里）
-      models.dart            Question / QuestionBank / ExamConfig / ExamSession
-      exam_engine.dart       抽题、选项打乱、判分（纯逻辑，可单测）
-      services/
-        recognition/         两段式识别框架（规则 + 修复 + 未知桶统计）
-        bank_repository.dart 题库仓库 + 三个导入入口（空壳）
-        ai_service.dart      AI 提示词 + 接口定义（空壳）
-        settings_service.dart 设置与上次配置（内存实现）
-      pages/
-        home_page.dart       题库列表与导入
-        setup_page.dart      本场设置
-        exam_page.dart       答题
-        result_page.dart     成绩
-        review_page.dart     复盘 + AI 按钮
-      widgets/
-        option_tile.dart     选项行（四种状态）
-    docs/EXTENDING.md        扩展点清单（改哪里、怎么改）
-    docs/PATTERNS_RECOGNITION.md  从旧项目迁移的识别与错误隔离经验
-    assets/samples/          示例题库格式说明
-
-------------------------------------------------------------
-五、改哪里（速查）
-------------------------------------------------------------
-想改题库格式            → services/bank_repository.dart 的 parseQuestions()
-想接 AI                 → services/ai_service.dart 实现 AiService.analyze()
-想改抽题规则            → exam_engine.dart 的 selectQuestions()
-想改打乱规则            → exam_engine.dart 的 prepare()
-想改配色与圆角          → app_theme.dart
-想加新页面              → pages/ 下新建，再在 home_page.dart 里 push
-想加设置持久化          → services/settings_service.dart 的 load()/save()
-
-详细说明见 docs/EXTENDING.md。
+仓库内提供 Windows 和 Android 的 GitHub Actions 构建流程。许可见 [LICENSE](LICENSE)，版权声明见 [COPYRIGHT.md](COPYRIGHT.md)。

@@ -1,20 +1,13 @@
-// ============================================================================
-// pages/home_page.dart —— 首页：题库列表 + 导入入口
-//
-// 结构：
-//   AppBar（标题 / 关于）
-//   └ 题库存放区（卡片列表，点击选中，右侧「开始」进入设置页）
-//   └ 导入区（三个按钮，接 BankRepository 的空壳方法）
-// ============================================================================
+import 'dart:math';
 
-import 'dart:io';
+import 'package:material_ui/material_ui.dart';
 
-import 'package:flutter/material.dart';
-
-import '../app_theme.dart';
 import '../models.dart';
 import '../services/bank_repository.dart';
 import '../services/settings_service.dart';
+import '../services/explanation_service.dart';
+import 'ai_settings_page.dart';
+import 'bank_page.dart';
 import 'exam_page.dart';
 import 'setup_page.dart';
 
@@ -22,449 +15,262 @@ class HomePage extends StatefulWidget {
   final BankRepository repo;
   final SettingsService settings;
 
-  const HomePage({super.key, required this.repo, required this.settings});
+  final ExplanationService explanations;
+  const HomePage({
+    super.key,
+    required this.repo,
+    required this.settings,
+    required this.explanations,
+  });
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
-  String? _selectedId;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.repo.addListener(_onRepoChanged);
-    if (widget.repo.banks.isEmpty && widget.settings.loadDemoBank) {
-      widget.repo.addBank(widget.repo.demoBank());
-    }
-    _selectedId = widget.repo.banks.isEmpty ? null : widget.repo.banks.first.id;
-  }
-
-  @override
-  void dispose() {
-    widget.repo.removeListener(_onRepoChanged);
-    super.dispose();
-  }
-
-  void _onRepoChanged() {
-    if (!mounted) return;
-    setState(() {
-      if (_selectedId == null || widget.repo.byId(_selectedId!) == null) {
-        _selectedId = widget.repo.banks.isEmpty ? null : widget.repo.banks.first.id;
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final banks = widget.repo.banks;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('题库训练器 · QuizTrainer'),
-        actions: [
-          IconButton(
-            tooltip: '关于',
-            icon: const Icon(Icons.info_outline),
-            onPressed: () => _showAbout(context),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final wide = c.maxWidth > 900;
-            return Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1040),
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                  children: [
-                    _Header(stats: _stats(banks)),
-                    const SizedBox(height: 18),
-                    Row(
-                      children: [
-                        const Text('我的题库',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                        const Spacer(),
-                        Text('${banks.length} 个',
-                            style: const TextStyle(color: AppColors.inkSoft)),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    if (banks.isEmpty)
-                      _EmptyHint(onImport: () => _import(context))
-                    else
-                      for (final b in banks)
-                        _BankCard(
-                          bank: b,
-                          selected: b.id == _selectedId,
-                          onSelect: () => setState(() => _selectedId = b.id),
-                          onStart: () => _start(context, b),
-                          onDelete: () => widget.repo.removeBank(b.id),
-                        ),
-                    const SizedBox(height: 18),
-                    _ImportPanel(
-                      wide: wide,
-                      onImport: () => _import(context),
-                      onImportAnswers: () => _todo(context, '导入答案文件'),
-                      onImportExplanations: () => _todo(context, '导入解析文件'),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Map<String, int> _stats(List<QuestionBank> banks) {
-    var q = 0;
-    for (final b in banks) {
-      q += b.length;
-    }
-    return {'banks': banks.length, 'questions': q};
-  }
-
-  Future<void> _start(BuildContext context, QuestionBank b) async {
-    final cfg = await Navigator.of(context).push<ExamConfig>(
-      MaterialPageRoute(
-        builder: (_) => SetupPage(bank: b, config: widget.settings.configFor(b)),
-      ),
-    );
-    if (cfg == null || !mounted) return;
-    widget.settings.lastConfig = cfg;
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ExamPage(bank: b, config: cfg)),
-    );
-  }
-
-  /// 导入入口：真正实现时换成 file_picker 之类的选择器。
-  Future<void> _import(BuildContext context) async {
-    // TODO(import): 用 file_picker 选择文件，再调用
-    //   repo.importSingleFile(file) / importQuestionsOnly(file)。
-    // 桌面端也可以直接拖拽文件进来（Flutter Desktop 支持 DragTarget）。
-    final file = File(''); // 占位
-    if (file.path.isEmpty) {
-      _todo(context, '选择题库文件');
-      return;
+  void _message(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
-  void _todo(BuildContext context, String what) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$what：功能待接入（见 docs/EXTENDING.md）')),
-    );
-  }
+  void _manage(QuestionBank bank) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => BankPage(repo: widget.repo, initialBank: bank),
+    ),
+  );
 
-  void _showAbout(BuildContext context) {
-    showAboutDialog(
+  Future<void> _create() async {
+    var name = '';
+    final accepted = await showDialog<bool>(
       context: context,
-      applicationName: 'QuizTrainer · 题库训练器',
-      applicationVersion: '0.1.0',
-      applicationLegalese: '非商业许可：可修改、可分享，禁止商用。\n'
-          'Copyright (C) 2026 Hull City Chinese Supporters Network\n'
-          '反馈：GitHub Issues',
-      children: const [
-        SizedBox(height: 12),
-        Text('本软件不内置任何题库；导入的题库版权归其权利人所有。'),
-      ],
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 顶部横幅
-// ---------------------------------------------------------------------------
-class _Header extends StatelessWidget {
-  final Map<String, int> stats;
-  const _Header({required this.stats});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppTheme.radius),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF3F51B5), Color(0xFF5C6BC0)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+      builder: (context) => AlertDialog(
+        title: const Text('新建题库'),
+        content: TextField(
+          autofocus: true,
+          maxLength: 80,
+          decoration: const InputDecoration(labelText: '题库名称'),
+          onChanged: (value) => name = value.trim(),
         ),
-        boxShadow: AppTheme.cardShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('把题库变成你的练习场',
-              style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 6),
-          Text('导入题目 / 答案 / 解析，按比例抽题，模拟考与纠错模式随手切换',
-              style: TextStyle(color: Colors.white.withOpacity(0.85), fontSize: 13, height: 1.5)),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              _StatChip(label: '题库', value: '${stats['banks'] ?? 0}'),
-              const SizedBox(width: 10),
-              _StatChip(label: '题目', value: '${stats['questions'] ?? 0}'),
-            ],
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (name.isNotEmpty) Navigator.pop(context, true);
+            },
+            child: const Text('创建'),
           ),
         ],
       ),
     );
+    if (accepted != true) return;
+    final random = Random.secure();
+    final id = List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    final bank = QuestionBank(id: id, name: name, questions: const []);
+    try {
+      await widget.repo.addBank(bank);
+      if (mounted) _manage(bank);
+    } catch (_) {
+      _message('创建题库失败，请检查设备存储。');
+    }
   }
-}
 
-class _StatChip extends StatelessWidget {
-  final String label;
-  final String value;
-  const _StatChip({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.16),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(value,
-              style: const TextStyle(
-                  color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
-          const SizedBox(width: 6),
-          Text(label, style: TextStyle(color: Colors.white.withOpacity(0.85), fontSize: 12)),
+  Future<void> _delete(QuestionBank bank) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('删除题库？'),
+        content: Text(bank.name),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('删除'),
+          ),
         ],
       ),
     );
+    if (confirmed != true) return;
+    try {
+      await widget.repo.removeBank(bank.id);
+    } catch (_) {
+      _message('删除题库失败。');
+    }
   }
-}
 
-// ---------------------------------------------------------------------------
-// 题库卡片
-// ---------------------------------------------------------------------------
-class _BankCard extends StatelessWidget {
-  final QuestionBank bank;
-  final bool selected;
-  final VoidCallback onSelect;
-  final VoidCallback onStart;
-  final VoidCallback onDelete;
+  Future<void> _start(QuestionBank bank) async {
+    final ready = QuestionBank(
+      id: bank.id,
+      name: bank.name,
+      source: bank.source,
+      questions: bank.questions.where((q) => q.answer.isNotEmpty).toList(),
+    );
+    final navigator = Navigator.of(context);
+    final config = await navigator.push<ExamConfig>(
+      MaterialPageRoute(
+        builder: (_) =>
+            SetupPage(bank: ready, config: widget.settings.configFor(ready)),
+      ),
+    );
+    if (config == null || !mounted) return;
+    widget.settings.lastConfig = config;
+    try {
+      await widget.settings.save();
+    } catch (_) {
+      _message('上次考试设置未能保存。');
+    }
+    if (!mounted) return;
+    await navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => ExamPage(
+          bank: ready,
+          config: config,
+          explanations: widget.explanations,
+        ),
+      ),
+    );
+  }
 
-  const _BankCard({
-    required this.bank,
-    required this.selected,
-    required this.onSelect,
-    required this.onStart,
-    required this.onDelete,
-  });
+  void _about() => showAboutDialog(
+    context: context,
+    applicationName: 'QuizTrainer · 题库训练器',
+    applicationVersion: '0.1.0',
+    applicationLegalese:
+        '非商业许可：可修改、可分享，禁止商用。\n'
+        'Copyright (C) 2026 Hull City Chinese Supporters Network',
+    children: const [
+      Text('支持单选、多选和判断题。大题及主观题暂不支持作答和判分。'),
+      SizedBox(height: 8),
+      Text('导入的题库版权归其权利人所有。'),
+    ],
+  );
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppTheme.radius),
-        onTap: onSelect,
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
-            borderRadius: BorderRadius.circular(AppTheme.radius),
-            border: Border.all(
-              color: selected ? AppColors.primary : AppColors.divider,
-              width: selected ? 1.8 : 1,
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('题库训练器'),
+      actions: [
+        IconButton(
+          tooltip: 'AI 设置',
+          icon: const Icon(Icons.auto_awesome_outlined),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => AiSettingsPage(service: widget.explanations),
             ),
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppColors.primarySoft,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.library_books_outlined, color: AppColors.primary),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(bank.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 4),
-                    Text(
-                      '共 ${bank.length} 题 · 单选 ${bank.singleCount} · 多选 ${bank.multipleCount}',
-                      style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: '删除题库',
-                icon: const Icon(Icons.delete_outline, color: AppColors.inkSoft),
-                onPressed: onDelete,
-              ),
-              const SizedBox(width: 4),
-              FilledButton(onPressed: onStart, child: const Text('开始')),
-            ],
-          ),
         ),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 导入面板
-// ---------------------------------------------------------------------------
-class _ImportPanel extends StatelessWidget {
-  final bool wide;
-  final VoidCallback onImport;
-  final VoidCallback onImportAnswers;
-  final VoidCallback onImportExplanations;
-
-  const _ImportPanel({
-    required this.wide,
-    required this.onImport,
-    required this.onImportAnswers,
-    required this.onImportExplanations,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final buttons = [
-      _ImportButton(
-        icon: Icons.upload_file,
-        title: '导入题库文件',
-        subtitle: '题目 + 答案 + 解析写在同一个文件里',
-        primary: true,
-        onTap: onImport,
-      ),
-      _ImportButton(
-        icon: Icons.playlist_add_check,
-        title: '导入答案文件',
-        subtitle: '按题号匹配已有题库',
-        onTap: onImportAnswers,
-      ),
-      _ImportButton(
-        icon: Icons.menu_book_outlined,
-        title: '导入解析文件',
-        subtitle: '补充每道题的解析文本',
-        onTap: onImportExplanations,
-      ),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text('导入',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 10),
-        if (wide)
-          Row(
-            children: [
-              for (var i = 0; i < buttons.length; i++) ...[
-                Expanded(child: buttons[i]),
-                if (i != buttons.length - 1) const SizedBox(width: 12),
-              ],
-            ],
-          )
-        else
-          Column(
-            children: [
-              for (final b in buttons) ...[b, const SizedBox(height: 10)],
-            ],
-          ),
+        IconButton(
+          tooltip: '关于',
+          onPressed: _about,
+          icon: const Icon(Icons.info_outline),
+        ),
       ],
-    );
-  }
-}
-
-class _ImportButton extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool primary;
-  final VoidCallback onTap;
-
-  const _ImportButton({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-    this.primary = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppTheme.radius),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: primary ? AppColors.primarySoft : Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(AppTheme.radius),
-          border: Border.all(
-            color: primary ? AppColors.primary.withOpacity(0.4) : AppColors.divider,
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, color: primary ? AppColors.primary : AppColors.inkSoft),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+    ),
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 920),
+          child: ListenableBuilder(
+            listenable: widget.repo,
+            builder: (context, child) {
+              final banks = widget.repo.banks;
+              return ListView(
+                padding: const EdgeInsets.all(20),
                 children: [
-                  Text(title,
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 2),
-                  Text(subtitle,
-                      style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '我的题库',
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                      ),
+                      FilledButton.icon(
+                        onPressed: _create,
+                        icon: const Icon(Icons.add),
+                        label: const Text('新建题库'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  if (banks.isEmpty)
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('新建题库后，进入题库导入题目、答案和解析。'),
+                            TextButton(
+                              onPressed: () async {
+                                try {
+                                  await widget.repo.addBank(
+                                    widget.repo.demoBank(),
+                                  );
+                                } catch (_) {
+                                  _message('添加示例题库失败。');
+                                }
+                              },
+                              child: const Text('添加示例题库'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  for (final bank in banks)
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              bank.name,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            Text('可练习 ${bank.readyCount} / ${bank.length} 题'),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                FilledButton(
+                                  onPressed: bank.readyCount == 0
+                                      ? null
+                                      : () => _start(bank),
+                                  child: const Text('开始练习'),
+                                ),
+                                OutlinedButton(
+                                  onPressed: () => _manage(bank),
+                                  child: const Text('管理题库'),
+                                ),
+                                IconButton(
+                                  tooltip: '删除题库',
+                                  onPressed: () => _delete(bank),
+                                  icon: const Icon(Icons.delete_outline),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
-              ),
-            ),
-          ],
+              );
+            },
+          ),
         ),
       ),
-    );
-  }
-}
-
-class _EmptyHint extends StatelessWidget {
-  final VoidCallback onImport;
-  const _EmptyHint({required this.onImport});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(28),
-      decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: BorderRadius.circular(AppTheme.radius),
-        border: Border.all(color: AppColors.divider),
-      ),
-      child: Column(
-        children: [
-          const Icon(Icons.inbox_outlined, size: 40, color: AppColors.inkSoft),
-          const SizedBox(height: 12),
-          const Text('还没有题库', style: TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 6),
-          const Text('先导入一个题库文件，或使用内置示例题库练手',
-              style: TextStyle(fontSize: 12, color: AppColors.inkSoft)),
-          const SizedBox(height: 14),
-          OutlinedButton(onPressed: onImport, child: const Text('导入题库')),
-        ],
-      ),
-    );
-  }
+    ),
+  );
 }

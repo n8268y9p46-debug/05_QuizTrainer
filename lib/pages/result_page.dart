@@ -5,11 +5,12 @@
 // 想加「错题自动收藏」「成绩曲线」，在这个页面加按钮与数据即可。
 // ============================================================================
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../app_theme.dart';
 import '../exam_engine.dart';
 import '../models.dart';
+import '../services/explanation_service.dart';
 import 'review_page.dart';
 
 class ResultPage extends StatelessWidget {
@@ -17,6 +18,8 @@ class ResultPage extends StatelessWidget {
   final ExamSession session;
   final ScoreResult result;
   final ExamEngine engine;
+  final Duration used;
+  final ExplanationService? explanations;
 
   const ResultPage({
     super.key,
@@ -24,11 +27,12 @@ class ResultPage extends StatelessWidget {
     required this.session,
     required this.result,
     required this.engine,
+    required this.used,
+    this.explanations,
   });
 
   @override
   Widget build(BuildContext context) {
-    final used = DateTime.now().difference(session.startedAt);
     final mm = used.inMinutes;
     final ss = used.inSeconds % 60;
 
@@ -57,22 +61,30 @@ class ResultPage extends StatelessWidget {
                   ),
                   child: Column(
                     children: [
-                      Text('${result.score100}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 56,
-                            fontWeight: FontWeight.w800,
-                            height: 1,
-                          )),
+                      Text(
+                        '${result.score100}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 56,
+                          fontWeight: FontWeight.w800,
+                          height: 1,
+                        ),
+                      ),
                       const SizedBox(height: 4),
-                      Text('得分（百分制）',
-                          style: TextStyle(
-                              color: Colors.white.withOpacity(0.85), fontSize: 12)),
+                      Text(
+                        '得分（百分制）',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.85),
+                          fontSize: 12,
+                        ),
+                      ),
                       const SizedBox(height: 14),
                       Text(
                         '正确率 ${(result.accuracy * 100).toStringAsFixed(1)}%  ·  用时 $mm 分 $ss 秒',
                         style: TextStyle(
-                            color: Colors.white.withOpacity(0.9), fontSize: 13),
+                          color: Colors.white.withValues(alpha: 0.9),
+                          fontSize: 13,
+                        ),
                       ),
                     ],
                   ),
@@ -80,11 +92,29 @@ class ResultPage extends StatelessWidget {
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    Expanded(child: _Stat(label: '答对', value: result.correct, color: AppColors.ok)),
+                    Expanded(
+                      child: _Stat(
+                        label: '答对',
+                        value: result.correct,
+                        color: AppColors.ok,
+                      ),
+                    ),
                     const SizedBox(width: 10),
-                    Expanded(child: _Stat(label: '答错', value: result.wrong, color: AppColors.bad)),
+                    Expanded(
+                      child: _Stat(
+                        label: '答错',
+                        value: result.wrong,
+                        color: AppColors.bad,
+                      ),
+                    ),
                     const SizedBox(width: 10),
-                    Expanded(child: _Stat(label: '未答', value: result.blank, color: AppColors.inkSoft)),
+                    Expanded(
+                      child: _Stat(
+                        label: '未答',
+                        value: result.blank,
+                        color: AppColors.inkSoft,
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 18),
@@ -99,7 +129,10 @@ class ResultPage extends StatelessWidget {
                       const Divider(height: 20),
                       _row('题数', '${result.total} 题'),
                       const Divider(height: 20),
-                      _row('选项打乱', session.config.shuffleOptions ? '已打乱' : '未打乱'),
+                      _row(
+                        '选项打乱',
+                        session.config.shuffleOptions ? '已打乱' : '未打乱',
+                      ),
                     ],
                   ),
                 ),
@@ -113,6 +146,7 @@ class ResultPage extends StatelessWidget {
                           bank: bank,
                           session: session,
                           engine: engine,
+                          explanations: explanations,
                         ),
                       ),
                     ),
@@ -125,8 +159,9 @@ class ResultPage extends StatelessWidget {
                   children: [
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: () => Navigator.of(context)
-                            .popUntil((route) => route.isFirst),
+                        onPressed: () =>
+                            Navigator.of(context)
+                                .popUntil((route) => route.isFirst),
                         child: const Text('返回首页'),
                       ),
                     ),
@@ -146,10 +181,12 @@ class ResultPage extends StatelessWidget {
         Text(k, style: const TextStyle(color: AppColors.inkSoft, fontSize: 13)),
         const Spacer(),
         Flexible(
-          child: Text(v,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          child: Text(
+            v,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
         ),
       ],
     );
@@ -170,10 +207,19 @@ class _Stat extends StatelessWidget {
       decoration: AppTheme.cardDecoration(context),
       child: Column(
         children: [
-          Text('$value',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: color)),
+          Text(
+            '$value',
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
           const SizedBox(height: 2),
-          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+          ),
         ],
       ),
     );
