@@ -175,22 +175,25 @@ class _QuestionCard extends StatelessWidget {
               ),
             ],
           ),
-          ExpansionTile(
-            key: ValueKey(pq.question.id),
-            title: const Text('查看本题解析'),
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: AiExplanation(
-                    service: explanations,
-                    bankId: bankId,
-                    question: pq.question,
+          Material(
+            type: MaterialType.transparency,
+            child: ExpansionTile(
+              key: ValueKey(pq.question.id),
+              title: const Text('查看本题解析'),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: AiExplanation(
+                      service: explanations,
+                      bankId: bankId,
+                      question: pq.question,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),

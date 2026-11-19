@@ -166,5 +166,24 @@ C. 第三项
     await tester.tap(find.text('开始练习'));
     await tester.pumpAndSettle();
     expect(find.text('我的题库'), findsNothing);
+    final start = find.textContaining('开始（');
+    await tester.scrollUntilVisible(start.hitTestable(), 180);
+    await tester.tap(start);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('错误'));
+    await tester.pump();
+    await tester.tap(find.text('交卷'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('交卷').last);
+    await tester.pumpAndSettle();
+    final review = find.text('查看解析与错题');
+    await tester.scrollUntilVisible(review.hitTestable(), 180);
+    await tester.tap(review);
+    await tester.pumpAndSettle();
+    final explanation = find.text('查看本题解析');
+    await tester.ensureVisible(explanation);
+    await tester.tap(explanation);
+    await tester.pumpAndSettle();
+    expect(find.text('题库未提供本题解析。'), findsOneWidget);
   });
 }

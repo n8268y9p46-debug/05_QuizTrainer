@@ -9,6 +9,8 @@
 //   · 想做「历史配置记忆」→ 已经通过 SettingsService 回填。
 // ============================================================================
 
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../app_theme.dart';
@@ -51,15 +53,21 @@ class _SetupPageState extends State<SetupPage> {
   int get _bankSingle => widget.bank.singleCount;
   int get _bankMulti => widget.bank.multipleCount;
 
-  /// 当前设置下实际会抽到的题数（用于实时提示）。
-  int get _effectiveTotal {
+  int get _requestedTotal {
     if (_selMode == SelectionMode.absolute) return _singleCount + _multiCount;
     return _total;
   }
 
+  int get _effectiveTotal => min(_requestedTotal, _bankSingle + _bankMulti);
+
   int get _effectiveSingle {
-    if (_selMode == SelectionMode.absolute) return _singleCount;
-    return (_total * _singleRatio).round().clamp(0, _total).toInt();
+    final wanted = _selMode == SelectionMode.absolute
+        ? _singleCount
+        : (_total * _singleRatio).round();
+    return wanted.clamp(
+      max(0, _effectiveTotal - _bankMulti),
+      min(_effectiveTotal, _bankSingle),
+    );
   }
 
   int get _effectiveMulti => _effectiveTotal - _effectiveSingle;
@@ -157,15 +165,18 @@ class _SetupPageState extends State<SetupPage> {
                   _hint('到点自动交卷，未作答的题按未答计。'),
                 ]),
                 _section('选项顺序', [
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _shuffle,
-                    onChanged: (v) => setState(() => _shuffle = v),
-                    title: const Text('打乱选项顺序'),
-                    subtitle: Text(
-                      _shuffle
-                          ? '模拟考建议开启：原本 A/B/C/D 会随机换位'
-                          : '保持题库原始顺序，适合背题与复盘',
+                  Material(
+                    type: MaterialType.transparency,
+                    child: SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _shuffle,
+                      onChanged: (v) => setState(() => _shuffle = v),
+                      title: const Text('打乱选项顺序'),
+                      subtitle: Text(
+                        _shuffle
+                            ? '模拟考建议开启：原本 A/B/C/D 会随机换位'
+                            : '保持题库原始顺序，适合背题与复盘',
+                      ),
                     ),
                   ),
                 ]),
