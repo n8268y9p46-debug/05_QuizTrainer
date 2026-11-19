@@ -46,8 +46,6 @@ class BankRepository extends ChangeNotifier {
     _banks.addAll(banks);
   }
 
-  void addDemo() => _banks.add(demoBank());
-
   Future<void> addBank(QuestionBank bank) => _update((banks) {
     final index = banks.indexWhere((entry) => entry.id == bank.id);
     if (index < 0) {
@@ -90,107 +88,5 @@ class BankRepository extends ChangeNotifier {
     });
     _pending = write.catchError((Object _) {});
     return write;
-  }
-
-  QuestionBank demoBank() {
-    return const QuestionBank(
-      id: 'demo',
-      name: '示例题库（10 题）',
-      source: '内置',
-      questions: [
-        Question(
-          id: 'd1',
-          type: QuestionType.single,
-          stem: '演示：Flutter 中用于描述界面结构的是？',
-          options: ['Widget', 'Intent', 'Gradle', 'Podfile'],
-          answer: {0},
-          explanation: 'Widget 是 Flutter 界面的基本构建块。',
-          subject: '示例',
-          category: '基础',
-        ),
-        Question(
-          id: 'd2',
-          type: QuestionType.single,
-          stem: '演示：Android 安装包的后缀通常是？',
-          options: ['exe', 'apk', 'ipa', 'msi'],
-          answer: {1},
-          explanation: 'Android 使用 apk，iOS 使用 ipa。',
-          subject: '示例',
-          category: '基础',
-        ),
-        Question(
-          id: 'd3',
-          type: QuestionType.multiple,
-          stem: '演示：以下哪些属于移动端操作系统？（多选）',
-          options: ['Android', 'iOS', 'Windows Server', 'HarmonyOS'],
-          answer: {0, 1, 3},
-          explanation: 'Windows Server 是服务器系统。',
-          subject: '示例',
-          category: '基础',
-        ),
-        Question(
-          id: 'd4',
-          type: QuestionType.single,
-          stem: '演示：Dart 中用于声明不可变变量的是？',
-          options: ['var', 'final', 'dynamic', 'late'],
-          answer: {1},
-          explanation: 'final 只能赋值一次，const 用于编译期常量。',
-        ),
-        Question(
-          id: 'd5',
-          type: QuestionType.multiple,
-          stem: '演示：以下属于 Material 组件的有哪些？（多选）',
-          options: ['Scaffold', 'AppBar', 'UITabBar', 'FloatingActionButton'],
-          answer: {0, 1, 3},
-          explanation: 'UITabBar 属于 Cupertino（iOS 风格）。',
-        ),
-        Question(
-          id: 'd6',
-          type: QuestionType.single,
-          stem: '演示：把 Flutter 项目编译成 Windows 程序，使用的命令是？',
-          options: [
-            'flutter build windows',
-            'flutter build exe',
-            'flutter make win',
-            'flutter run desktop',
-          ],
-          answer: {0},
-        ),
-        Question(
-          id: 'd7',
-          type: QuestionType.single,
-          stem: '演示：Flutter 生成 Android 安装包的命令是？',
-          options: [
-            'flutter build apk',
-            'flutter build android',
-            'flutter apk',
-            'flutter package',
-          ],
-          answer: {0},
-        ),
-        Question(
-          id: 'd8',
-          type: QuestionType.multiple,
-          stem: '演示：以下哪些可以作为题库导入格式？（多选）',
-          options: ['JSON', 'CSV', '纯文本', 'APK'],
-          answer: {0, 1, 2},
-        ),
-        Question(
-          id: 'd9',
-          type: QuestionType.single,
-          stem: '演示：多选题判分时，正确做法是？',
-          options: ['选中任意一个正确项即得分', '必须与正确答案完全一致', '选多了也算对', '不选算对'],
-          answer: {1},
-        ),
-        Question(
-          id: 'd10',
-          type: QuestionType.single,
-          stem: '演示：本项目允许的用途是？',
-          options: ['商业售卖', '个人学习等非商业用途', '二次销售', '付费课程分发'],
-          answer: {1},
-          explanation: '见根目录 LICENSE：允许修改，禁止商用。',
-        ),
-      ],
-    );
   }
 }

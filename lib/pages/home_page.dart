@@ -6,6 +6,7 @@ import '../models.dart';
 import '../services/bank_repository.dart';
 import '../services/settings_service.dart';
 import '../services/explanation_service.dart';
+import '../widgets/bank_template_button.dart';
 import 'ai_settings_page.dart';
 import 'bank_page.dart';
 import 'exam_page.dart';
@@ -144,7 +145,7 @@ class _HomePageState extends State<HomePage> {
   void _about() => showAboutDialog(
     context: context,
     applicationName: 'QuizTrainer · 题库训练器',
-    applicationVersion: '0.1.0',
+    applicationVersion: '0.1.1',
     applicationLegalese:
         '非商业许可：可修改、可分享，禁止商用。\n'
         'Copyright (C) 2026 Hull City Chinese Supporters Network',
@@ -202,29 +203,17 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 12),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: BankTemplateButton(),
+                  ),
+                  const SizedBox(height: 12),
                   if (banks.isEmpty)
-                    Card(
+                    const Card(
                       child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('新建题库后，进入题库导入题目、答案和解析。'),
-                            TextButton(
-                              onPressed: () async {
-                                try {
-                                  await widget.repo.addBank(
-                                    widget.repo.demoBank(),
-                                  );
-                                } catch (_) {
-                                  _message('添加示例题库失败。');
-                                }
-                              },
-                              child: const Text('添加示例题库'),
-                            ),
-                          ],
-                        ),
+                        padding: EdgeInsets.all(16),
+                        child: Text('把下载的模板和原始题库一起交给 AI。新建题库后，导入整理好的文件。'),
                       ),
                     ),
                   for (final bank in banks)

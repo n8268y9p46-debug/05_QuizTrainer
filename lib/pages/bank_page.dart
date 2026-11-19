@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
@@ -9,6 +10,7 @@ import '../services/bank_import.dart';
 import '../services/bank_repository.dart';
 import '../services/pick_import_file.dart';
 import '../widgets/explanation_media.dart';
+import '../widgets/bank_template_button.dart';
 
 class BankPage extends StatefulWidget {
   final BankRepository repo;
@@ -34,14 +36,40 @@ class _BankPageState extends State<BankPage> {
   }
 
   Future<void> _import(ImportKind kind) async {
+    final title = switch (kind) {
+      ImportKind.complete => '整体导入',
+      ImportKind.questions => '仅导入题目',
+      ImportKind.answers => '导入答案',
+      ImportKind.explanations => '导入文字解析',
+    };
+    final browse = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(
+          Platform.isAndroid
+              ? '支持 TXT、JSON 和有文字层的 PDF。浏览时会打开“下载”，可用系统返回键退出。'
+              : '请选择 TXT、JSON 或有文字层的 PDF。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('浏览文件'),
+          ),
+        ],
+      ),
+    );
+    if (browse != true || !mounted) return;
     setState(() => _busy = true);
+    PlatformFile? selected;
     try {
-      final selection = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['txt', 'json', 'pdf'],
-      );
-      if (selection == null || !mounted) return;
-      final file = selection.files.single;
+      final file = await pickBankFile();
+      selected = file;
+      if (file == null || !mounted) return;
       final text = await readBankFile(file);
       final current = bank;
       final preview = previewImport(
@@ -87,7 +115,7 @@ class _BankPageState extends State<BankPage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('返回'),
+              child: const Text('取消导入'),
             ),
             if (preview.changed > 0)
               FilledButton(
@@ -102,9 +130,19 @@ class _BankPageState extends State<BankPage> {
       _message('已保存导入记录');
     } on FormatException catch (error) {
       _message(error.message.toString());
+    } on PlatformException catch (error) {
+      _message(error.message ?? '无法打开所选文件。');
     } catch (_) {
       _message('读取或保存失败，请检查文件和设备存储。');
     } finally {
+      final temporary = selected?.path;
+      if (Platform.isAndroid && temporary != null) {
+        try {
+          await File(temporary).delete();
+        } on FileSystemException {
+          // Android may already have cleared its cache.
+        }
+      }
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -170,6 +208,7 @@ class _BankPageState extends State<BankPage> {
           ),
         ),
         actions: [
+          const BankTemplateButton(),
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('关闭'),

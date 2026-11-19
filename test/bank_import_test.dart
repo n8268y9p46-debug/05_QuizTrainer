@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quiz_trainer/exam_engine.dart';
 import 'package:quiz_trainer/main.dart';
@@ -7,11 +8,55 @@ import 'package:quiz_trainer/models.dart';
 import 'package:quiz_trainer/services/bank_import.dart';
 import 'package:quiz_trainer/services/bank_repository.dart';
 import 'package:quiz_trainer/services/explanation_service.dart';
+import 'package:quiz_trainer/services/pick_import_file.dart';
 import 'package:quiz_trainer/services/settings_service.dart';
 
 const _bank = QuestionBank(id: 'bank', name: '无线电', questions: []);
 
 void main() {
+  test('a PNG selected as a bank gets a document format error', () async {
+    await expectLater(
+      readBankFile(
+        PlatformFile(name: 'image.png', size: 10, path: 'image.png'),
+      ),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          contains('TXT、JSON 或 PDF'),
+        ),
+      ),
+    );
+  });
+
+  testWidgets('the bank import can be canceled before opening a picker', (
+    tester,
+  ) async {
+    final repo = BankRepository();
+    await repo.addBank(_bank);
+    await tester.pumpWidget(
+      QuizTrainerApp(
+        repo: repo,
+        settings: SettingsService(),
+        explanations: ExplanationService(),
+      ),
+    );
+    expect(find.text('下载题库模板'), findsOneWidget);
+    await tester.tap(find.text('管理题库'));
+    await tester.pumpAndSettle();
+    final import = find.text('整体导入');
+    await tester.tap(import);
+    await tester.pumpAndSettle();
+    expect(find.text('浏览文件'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(find.text('浏览文件'), findsNothing);
+    await tester.tap(import);
+    await tester.pumpAndSettle();
+    expect(find.text('浏览文件'), findsOneWidget);
+    expect(repo.banks.single.questions, isEmpty);
+  });
+
   test('answers and explanations can arrive before questions', () {
     final answers = previewImport('题号：Q2\n答案：AC', _bank, ImportKind.answers);
     final explanations = previewImport(
