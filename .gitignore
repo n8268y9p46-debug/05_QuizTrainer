@@ -10,7 +10,6 @@ build/
 .flutter-plugins-dependencies
 
 # 尚未支持的平台
-ios/
 macos/
 linux/
 web/
