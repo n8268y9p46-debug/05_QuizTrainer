@@ -1,4 +1,7 @@
 import 'dart:math';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 
 import 'package:flutter/services.dart';
 
@@ -33,6 +36,104 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  static const documents = MethodChannel('quiz_trainer/documents');
+  bool handling = false;
+  bool notified = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (Platform.isAndroid) {
+      documents.setMethodCallHandler((call) async {
+        if (call.method == 'incoming') await _incoming();
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _incoming());
+    }
+  }
+
+  @override
+  void dispose() {
+    if (Platform.isAndroid) documents.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  Future<void> _incoming() async {
+    if (!mounted) return;
+    if (handling) {
+      notified = true;
+      return;
+    }
+    handling = true;
+    try {
+      final data = await documents.invokeMapMethod<String, dynamic>(
+        'takeIncoming',
+      );
+      if (data == null) return;
+      final file = PlatformFile(
+        name: data['name'],
+        path: data['path'],
+        size: data['size'],
+      );
+      var transferred = false;
+      try {
+        if (!mounted) return;
+        final banks = widget.repo.banks;
+        if (banks.isEmpty) {
+          await showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              content: const Text('请先创建题库再试'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('确定'),
+                ),
+              ],
+            ),
+          );
+          return;
+        }
+        final bank = banks.length == 1
+            ? banks.single
+            : await showDialog<QuestionBank>(
+                context: context,
+                builder: (ctx) => SimpleDialog(
+                  title: const Text('选择目标题库'),
+                  children: [
+                    for (final b in banks)
+                      SimpleDialogOption(
+                        onPressed: () => Navigator.pop(ctx, b),
+                        child: Text(b.name),
+                      ),
+                  ],
+                ),
+              );
+        if (bank == null || !mounted) return;
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => BankPage(
+              repo: widget.repo,
+              initialBank: bank,
+              advisor: widget.settings.activeAdvisor,
+              incoming: file,
+            ),
+          ),
+        );
+        transferred = true;
+      } finally {
+        if (!transferred) await File(file.path!).delete();
+      }
+    } on PlatformException catch (e) {
+      _message(e.message ?? '无法读取文件');
+    } finally {
+      handling = false;
+      if (notified) {
+        notified = false;
+        _incoming();
+      }
+    }
+  }
+
   void _message(String message) {
     if (mounted) {
       ScaffoldMessenger.of(context)

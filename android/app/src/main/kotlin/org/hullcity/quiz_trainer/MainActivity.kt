@@ -17,42 +17,33 @@ import java.util.Locale
 class MainActivity : FlutterActivity() {
     private var documentResult: MethodChannel.Result? = null
 
-    override fun onCreate(savedInstanceState: android.os.Bundle?) {
-        super.onCreate(savedInstanceState)
-        explainExternal(intent)
-    }
+    private var documents: MethodChannel? = null
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        explainExternal(intent)
-    }
-
-    private fun explainExternal(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_VIEW && intent.data?.scheme == "content") {
-            android.widget.Toast.makeText(this, "请选择目标题库及导入用途，然后点击浏览文件。", android.widget.Toast.LENGTH_LONG).show()
-        }
+        if (intent.action == Intent.ACTION_VIEW) documents?.invokeMethod("incoming", null)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "quiz_trainer/documents")
-            .setMethodCallHandler { call, result ->
+        documents = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "quiz_trainer/documents")
+        documents?.setMethodCallHandler { call, result ->
                 if (call.method == "pickBankFile") openBankDocument(result, call.argument<Boolean>("explanations") == true)
-                else result.notImplemented()
+                else if (call.method == "takeIncoming") {
+                    val incoming = intent
+                    if (incoming.action == Intent.ACTION_VIEW && incoming.data?.scheme == "content" && documentResult == null) {
+                        setIntent(Intent(Intent.ACTION_MAIN))
+                        documentResult = result
+                        onActivityResult(PICK_BANK_DOCUMENT, Activity.RESULT_OK, incoming)
+                    } else result.success(null)
+                } else result.notImplemented()
             }
     }
 
     private fun openBankDocument(result: MethodChannel.Result, explanations: Boolean) {
         if (documentResult != null) {
             result.error("picker_active", "文件选择器已打开。", null)
-            return
-        }
-        val incoming = intent
-        if (incoming.action == Intent.ACTION_VIEW && incoming.data?.scheme == "content") {
-            documentResult = result
-            setIntent(Intent(Intent.ACTION_MAIN))
-            onActivityResult(PICK_BANK_DOCUMENT, Activity.RESULT_OK, incoming)
             return
         }
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {

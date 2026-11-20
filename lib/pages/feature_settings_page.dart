@@ -155,6 +155,14 @@ class _Guide extends StatelessWidget {
           ),
           SizedBox(height: 16),
           Text(
+            '无线传输（Android）',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
+          Text(
+            '手机和电脑连接同一局域网。在手机首页选择目标题库，点「管理题库」，再点右上角「从电脑导入」。保持接收页打开，在电脑浏览器输入手机显示的网址，填写配对码、选择导入类型和文件，点击发送。回到手机核对导入预览并保存。',
+          ),
+          SizedBox(height: 16),
+          Text(
             '为自己的格式编写识别脚本',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),

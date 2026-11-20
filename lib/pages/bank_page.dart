@@ -19,6 +19,7 @@ import '../widgets/explanation_media.dart';
 import '../widgets/bank_template_button.dart';
 
 class BankPage extends StatefulWidget {
+  final PlatformFile? incoming;
   final BankRepository repo;
   final QuestionBank initialBank;
 
@@ -28,6 +29,7 @@ class BankPage extends StatefulWidget {
     required this.repo,
     required this.initialBank,
     this.advisor,
+    this.incoming,
   });
 
   @override
@@ -39,6 +41,44 @@ class _BankPageState extends State<BankPage> {
       widget.repo.byId(widget.initialBank.id) ?? widget.initialBank;
   bool _busy = false;
   String _filter = '';
+
+  @override
+  void initState() {
+    super.initState();
+    final file = widget.incoming;
+    if (file != null)
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final kind = mounted
+            ? await showDialog<ImportKind>(
+                context: context,
+                builder: (ctx) => SimpleDialog(
+                  title: Text('将 ${file.name} 导入「${bank.name}」'),
+                  children: [
+                    for (final entry in {
+                      ImportKind.complete: '整体导入',
+                      ImportKind.questions: '仅导入题目',
+                      ImportKind.answers: '导入答案',
+                      ImportKind.explanations: '导入文字解析',
+                    }.entries)
+                      SimpleDialogOption(
+                        onPressed: () => Navigator.pop(ctx, entry.key),
+                        child: Text(entry.value),
+                      ),
+                    SimpleDialogOption(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('取消'),
+                    ),
+                  ],
+                ),
+              )
+            : null;
+        if (kind == null || !mounted) {
+          await File(file.path!).delete();
+          return;
+        }
+        await _import(kind, upload: file);
+      });
+  }
 
   void _message(String message) {
     if (mounted) {
