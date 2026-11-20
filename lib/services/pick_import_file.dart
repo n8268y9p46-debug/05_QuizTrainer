@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 const _documents = MethodChannel('quiz_trainer/documents');
-const _bankExtensions = ['txt', 'json', 'pdf'];
+const _bankExtensions = ['txt', 'json', 'pdf', 'docx', 'csv', 'tsv'];
 
 Future<PlatformFile?> pickBankFile({bool explanations = false}) async {
   if (Platform.isAndroid) {
@@ -27,7 +27,7 @@ Future<PlatformFile?> pickBankFile({bool explanations = false}) async {
   final result = await FilePicker.platform.pickFiles(
     dialogTitle: '选择题库文档',
     type: FileType.custom,
-    allowedExtensions: [..._bankExtensions, if (explanations) 'docx'],
+    allowedExtensions: _bankExtensions,
     lockParentWindow: true,
   );
   return result?.files.single;
@@ -47,7 +47,11 @@ Future<String> readBankFile(PlatformFile selected) async {
     throw const FormatException('请选择 TXT、JSON 或 PDF 题库文件。');
   }
   if (extension != 'pdf') {
-    return utf8.decode(await File(path).readAsBytes());
+    final text = utf8.decode(await File(path).readAsBytes());
+    if (extension == 'csv' || extension == 'tsv') {
+      return tableToJson(text, extension == 'csv' ? ',' : '\t');
+    }
+    return text;
   }
 
   await pdfrxFlutterInitialize();
@@ -86,11 +90,74 @@ String readWordText(List<int> bytes) {
             .map(
               (node) => switch (node.name.local) {
                 't' => node.innerText,
-                'br' || 'cr' || 'tab' => ' ',
+                'br' || 'cr' => '\n',
+                'tab' => ' ',
                 _ => '',
               },
             )
             .join(),
       )
       .join('\n');
+}
+
+String tableToJson(String input, String separator) {
+  final rows = <List<String>>[];
+  var row = <String>[];
+  var cell = StringBuffer();
+  var quoted = false;
+  input = input
+      .replaceFirst('\uFEFF', '')
+      .replaceAll('\r\n', '\n')
+      .replaceAll('\r', '\n');
+  for (var i = 0; i <= input.length; i++) {
+    final c = i == input.length ? '\n' : input[i];
+    if (c == '"') {
+      if (quoted && i + 1 < input.length && input[i + 1] == '"') {
+        cell.write('"');
+        i++;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (!quoted && (c == separator || c == '\n')) {
+      row.add(cell.toString().trim());
+      cell = StringBuffer();
+      if (c == '\n') {
+        if (row.any((v) => v.isNotEmpty)) rows.add(row);
+        row = [];
+      }
+    } else {
+      cell.write(c);
+    }
+  }
+  if (quoted || rows.isEmpty) throw const FormatException('表格为空或引号未闭合。');
+  const aliases = {
+    '题号': 'id',
+    '题型': 'type',
+    '题干': 'stem',
+    '题目': 'stem',
+    '答案': 'answer',
+    '正确答案': 'answer',
+    '解析': 'explanation',
+    '章节': 'category',
+  };
+  final keys = rows
+      .removeAt(0)
+      .map((v) => aliases[v] ?? v.replaceFirst(RegExp(r'^选项(?=[A-H]$)'), ''))
+      .toList();
+  if (!keys.contains('id') || keys.toSet().length != keys.length)
+    throw const FormatException('表头需要题号或 id，且列名不能重复。');
+  return jsonEncode(
+    rows.map((r) {
+      if (r.length != keys.length) return {'conflict': '表格列数与表头不一致', '原文': r};
+      final fields = Map.fromIterables(keys, r);
+      final labels = 'ABCDEFGH'
+          .split('')
+          .where((k) => fields[k]?.isNotEmpty == true);
+      return {
+        ...fields,
+        'labels': labels.toList(),
+        'options': [for (final k in labels) fields[k]],
+      };
+    }).toList(),
+  );
 }

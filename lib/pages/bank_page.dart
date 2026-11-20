@@ -90,9 +90,7 @@ class _BankPageState extends State<BankPage> {
             builder: (_) => ImportFileDialog(
               title: title,
               explanations: kind == ImportKind.explanations,
-              hint: kind == ImportKind.explanations
-                  ? '可选择 DOCX、TXT、JSON 或文字 PDF。仅在「${bank.name}」中匹配。'
-                  : '请选择 TXT、JSON 或有文字层的 PDF。',
+              hint: '支持 DOCX、CSV、TSV、TXT、JSON 和文字 PDF。表格按题号匹配到当前题库。',
             ),
           );
     if (path == null || !mounted) return;
@@ -112,10 +110,6 @@ class _BankPageState extends State<BankPage> {
                 ));
       selected = file;
       if (file == null || !mounted) return;
-      if (file.extension?.toLowerCase() == 'docx' &&
-          kind != ImportKind.explanations) {
-        throw const FormatException('请从「导入文字解析」选择 Word 文件。');
-      }
       var text = '';
       final current = bank;
       final base = current.revised(source: current.source ?? file.name);

@@ -44,7 +44,9 @@ class _ImportFileDialogState extends State<ImportFileDialog> {
                         'txt',
                         'json',
                         'pdf',
-                        if (widget.explanations) 'docx',
+                        'docx',
+                        'csv',
+                        'tsv',
                       }.contains(ext) ||
                       !await File(item.path).exists()) {
                     if (mounted) {

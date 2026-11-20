@@ -13,7 +13,7 @@ const _page = '''<!doctype html><html lang="zh"><meta charset="utf-8"><meta name
 <title>发送题库文件</title><style>body{font:17px system-ui;max-width:32em;margin:8vh auto;padding:1em}label,button,output{display:block;margin:1em 0}input,select,button{font:inherit;padding:.4em}</style>
 <h1>发送题库文件</h1><form><label>手机上的配对码 <input id="pin" required autocomplete="off"></label>
 <label>文件用途 <select id="kind"><option value="complete">整体导入</option><option value="questions">仅题目</option><option value="answers">仅答案</option><option value="explanations">仅解析</option></select></label>
-<input id="file" type="file" accept=".txt,.json,.pdf,.docx" required><button>发送到手机</button></form><output></output>
+<input id="file" type="file" accept=".txt,.json,.pdf,.docx,.csv,.tsv" required><button>发送到手机</button></form><output></output>
 <script>const form=document.querySelector('form'),out=document.querySelector('output');
 form.onsubmit=async e=>{e.preventDefault();const f=document.querySelector('#file').files[0],button=form.querySelector('button');
 button.disabled=true;out.textContent='正在发送…';try{const res=await fetch('/upload?'+new URLSearchParams({name:f.name,kind:document.querySelector('#kind').value}),{method:'POST',headers:{'X-Pair-Code':document.querySelector('#pin').value.trim()},body:f});out.textContent=await res.text()}
@@ -123,14 +123,9 @@ class _ReceivePageState extends State<ReceivePage> with WidgetsBindingObserver {
       final extension = name.split('.').last.toLowerCase();
       if (kind == null ||
           name.length > 240 ||
-          !{
-            'txt',
-            'json',
-            'pdf',
-            if (kind == ImportKind.explanations) 'docx',
-          }.contains(extension)) {
+          !{'txt', 'json', 'pdf', 'docx', 'csv', 'tsv'}.contains(extension)) {
         response.statusCode = 400;
-        response.write('请选择支持的格式，Word 仅用于解析。');
+        response.write('请选择支持的格式。');
         return;
       }
       const limit = 50 * 1024 * 1024;

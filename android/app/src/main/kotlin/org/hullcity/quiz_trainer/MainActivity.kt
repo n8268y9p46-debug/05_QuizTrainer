@@ -17,6 +17,23 @@ import java.util.Locale
 class MainActivity : FlutterActivity() {
     private var documentResult: MethodChannel.Result? = null
 
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        explainExternal(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        explainExternal(intent)
+    }
+
+    private fun explainExternal(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_VIEW && intent.data?.scheme == "content") {
+            android.widget.Toast.makeText(this, "请选择目标题库及导入用途，然后点击浏览文件。", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "quiz_trainer/documents")
@@ -31,12 +48,17 @@ class MainActivity : FlutterActivity() {
             result.error("picker_active", "文件选择器已打开。", null)
             return
         }
+        val incoming = intent
+        if (incoming.action == Intent.ACTION_VIEW && incoming.data?.scheme == "content") {
+            documentResult = result
+            setIntent(Intent(Intent.ACTION_MAIN))
+            onActivityResult(PICK_BANK_DOCUMENT, Activity.RESULT_OK, incoming)
+            return
+        }
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, ((if (explanations) listOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document") else emptyList()) + listOf(
-                "text/plain", "application/json", "application/pdf", "application/octet-stream"
-            )).toTypedArray())
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/plain", "application/json", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/csv", "text/tab-separated-values", "application/vnd.ms-excel", "application/octet-stream"))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUri(
                     "com.android.externalstorage.documents", "primary:Download"
@@ -75,7 +97,7 @@ class MainActivity : FlutterActivity() {
                 val name = documentName(uri)
                 val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
                 if (extension !in BANK_EXTENSIONS) {
-                    reply(result) { it.error("file_type", "请选择 TXT、JSON 或 PDF 题库文件。", null) }
+                    reply(result) { it.error("file_type", "请选择支持的题库文档。", null) }
                     return@Thread
                 }
                 val file = File.createTempFile("bank_import_", ".$extension", cacheDir)
@@ -123,6 +145,6 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val PICK_BANK_DOCUMENT = 7211
         private const val MAX_BANK_BYTES = 50L * 1024 * 1024
-        private val BANK_EXTENSIONS = setOf("txt", "json", "pdf", "docx")
+        private val BANK_EXTENSIONS = setOf("txt", "json", "pdf", "docx", "csv", "tsv")
     }
 }
