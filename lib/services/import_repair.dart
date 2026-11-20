@@ -48,6 +48,82 @@ QuestionBank removeReviewItem(QuestionBank bank, ImportIssue issue) {
         );
 }
 
+/// Retry only answer-field annotations. Parentheses in question text or options
+/// are part of the question and are never removed.
+({QuestionBank bank, int added}) recheckAnnotations(QuestionBank bank) {
+  final suffix = RegExp(
+    r'^\s*(.+?)\s*(?:（\s*(单选题?|多选题?|判断题?)\s*）|\(\s*(单选题?|多选题?|判断题?)\s*\))\s*$',
+  );
+  final idCounts = <String, int>{};
+  for (final item in bank.importIssues.where((i) => i.kind == 'complete')) {
+    final id = item.fields['id'].toString();
+    idCounts.update(id, (v) => v + 1, ifAbsent: () => 1);
+  }
+  final occupied = {
+    for (final q in bank.questions) q.id,
+    ...bank.pendingAnswers.keys,
+  };
+  final rows = <Map<String, dynamic>>[];
+  final candidates = <String, ImportIssue>{};
+  for (final item in bank.importIssues) {
+    if (item.kind != 'complete' ||
+        !{'答案格式有误', '答案数量与题型不符', '答案数量与题目编码不符'}.contains(item.reason)) {
+      continue;
+    }
+    final fields = item.fields;
+    final id = fields['id']?.toString() ?? '';
+    final answer = fields['answer'];
+    if (id.isEmpty ||
+        occupied.contains(id) ||
+        idCounts[id] != 1 ||
+        answer is! String) {
+      continue;
+    }
+    final match = suffix.firstMatch(answer);
+    if (match == null || RegExp(r'[()（）]').hasMatch(match[1]!)) continue;
+    final tag = (match[2] ?? match[3]!).replaceAll('题', '');
+    final type = {'多选': 'multiple', '单选': 'single', '判断': 'judgment'}[tag]!;
+    final declared = fields['type']?.toString();
+    final coded =
+        fields['expectedAnswers'] != null &&
+        RegExp(r'^MC[1-4]-\d+$').hasMatch(id);
+    if (declared != null &&
+        !coded &&
+        !{type, tag, '$tag题'}.contains(declared)) {
+      continue;
+    }
+    final row = Map<String, dynamic>.from(fields)..remove('expectedAnswers');
+    row['type'] = type;
+    row['answer'] = match[1]!.trim();
+    rows.add(row);
+    candidates[id] = item;
+  }
+  if (rows.isEmpty) return (bank: bank, added: 0);
+  final preview = previewImport(jsonEncode(rows), bank, ImportKind.complete);
+  final resolved = {
+    for (final q in preview.bank.questions)
+      if (candidates.containsKey(q.id) && q.answer.isNotEmpty)
+        candidates[q.id]!,
+  };
+  if (resolved.isEmpty) return (bank: bank, added: 0);
+  return (
+    bank: preview.bank.revised(
+      importIssues: bank.importIssues
+          .where(
+            (i) =>
+                !resolved.contains(i) &&
+                (!i.pending ||
+                    (i.kind == 'answers'
+                            ? preview.bank.pendingAnswers
+                            : preview.bank.pendingExplanations)
+                        .containsKey(i.fields['id'])),
+          )
+          .toList(),
+    ),
+    added: resolved.length,
+  );
+}
+
 QuestionBank repairRecord(
   QuestionBank bank,
   ImportIssue issue,

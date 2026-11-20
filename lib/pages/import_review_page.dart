@@ -4,7 +4,7 @@ import '../models.dart';
 import '../services/bank_repository.dart';
 import '../services/import_repair.dart';
 
-class ImportReviewPage extends StatelessWidget {
+class ImportReviewPage extends StatefulWidget {
   const ImportReviewPage({
     super.key,
     required this.repo,
@@ -16,12 +16,48 @@ class ImportReviewPage extends StatelessWidget {
   final LocalRepairAdvisor? advisor;
 
   @override
+  State<ImportReviewPage> createState() => _ImportReviewPageState();
+}
+
+class _ImportReviewPageState extends State<ImportReviewPage> {
+  bool busy = false;
+  Future<void> recheck() async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final result = recheckAnnotations(widget.repo.byId(widget.bankId)!);
+      if (result.added > 0) await widget.repo.addBank(result.bank);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '再次检查完成，自动入库 ${result.added} 道，剩余 ${reviewItems(result.bank).length} 项待核对。',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('保存失败，可再次检查。')));
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('识别待核对')),
+    appBar: AppBar(
+      title: const Text('识别待核对'),
+      actions: [
+        TextButton(onPressed: busy ? null : recheck, child: const Text('再次检查')),
+      ],
+    ),
     body: ListenableBuilder(
-      listenable: repo,
+      listenable: widget.repo,
       builder: (context, _) {
-        final bank = repo.byId(bankId)!;
+        final bank = widget.repo.byId(widget.bankId)!;
         final items = reviewItems(bank);
         if (items.isEmpty) return const Center(child: Text('当前题库没有待核对内容'));
         return ListView.separated(
@@ -37,17 +73,19 @@ class ImportReviewPage extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => _Editor(
-                    repo: repo,
-                    bank: bank,
-                    item: item,
-                    advisor: advisor,
-                  ),
-                ),
-              ),
+              onTap: busy
+                  ? null
+                  : () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => _Editor(
+                          repo: widget.repo,
+                          bank: bank,
+                          item: item,
+                          advisor: widget.advisor,
+                        ),
+                      ),
+                    ),
             );
           },
         );

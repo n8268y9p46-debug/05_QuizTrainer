@@ -11,6 +11,28 @@ import 'package:quiz_trainer/services/import_repair.dart';
 
 const bank = QuestionBank(id: 'test', name: '测试', questions: []);
 void main() {
+  test('再次检查以答案题型标注修复编码冲突，只移除成功条目', () {
+    String block(String id, String answer) =>
+        '14. [LX] ($id)\n关于业务（原文）？\nA. 甲\nB. 乙\nC. 丙\nD. 丁\n答案：$answer';
+    final first = previewImport(
+      [
+        block('MC1-0014', 'AB （多选）'),
+        block('MC1-0015', 'AC (多选题)'),
+        block('MC1-0016', 'AB （参考）'),
+        block('MC1-0017', 'AZ （多选）'),
+      ].join('\n'),
+      bank,
+      ImportKind.complete,
+    );
+    expect(first.changed, 0);
+    final result = recheckAnnotations(first.bank);
+    expect(result.added, 2);
+    expect(result.bank.questions.first.type, QuestionType.multiple);
+    expect(result.bank.questions.first.answer, {0, 1});
+    expect(result.bank.questions.first.stem, '关于业务（原文）？');
+    expect(result.bank.importIssues.length, 2);
+    expect(recheckAnnotations(result.bank).added, 0);
+  });
   test('原文、来源、待核对和人工修正一起持久化', () async {
     final dir = await Directory.systemTemp.createTemp('quiz-review');
     addTearDown(() => dir.delete(recursive: true));
