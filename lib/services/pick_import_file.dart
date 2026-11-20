@@ -84,8 +84,8 @@ String readWordText(List<int> bytes) {
   final xml = XmlDocument.parse(utf8.decode(body.content));
   return xml
       .findAllElements('p', namespaceUri: ns)
-      .map(
-        (p) => p
+      .map((p) {
+        final paragraph = p
             .findAllElements('*', namespaceUri: ns)
             .map(
               (node) => switch (node.name.local) {
@@ -95,8 +95,13 @@ String readWordText(List<int> bytes) {
                 _ => '',
               },
             )
-            .join(),
-      )
+            .join();
+        final joined = paragraph.replaceAll('\n', ' ');
+        return RegExp(r'^[A-Za-z]+[\d-]+\s+.*[（(【](?:参考答案|正确答案|答案)\s*[:：]')
+                .hasMatch(joined)
+            ? joined
+            : paragraph;
+      })
       .join('\n');
 }
 
