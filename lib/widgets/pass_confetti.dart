@@ -3,11 +3,15 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 class PassConfetti extends StatelessWidget {
-  const PassConfetti({super.key});
+  final VoidCallback? onStarted;
+  const PassConfetti({super.key, this.onStarted});
 
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.disableAnimationsOf(context)) return const SizedBox.shrink();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted) onStarted?.call();
+    });
     return IgnorePointer(
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),

@@ -18,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_theme.dart';
 import '../exam_engine.dart';
 import '../models.dart';
+import '../services/settings_service.dart';
 import '../services/explanation_service.dart';
 import '../widgets/ai_explanation.dart';
 import '../widgets/option_tile.dart';
@@ -27,11 +28,13 @@ class ExamPage extends StatefulWidget {
   final QuestionBank bank;
   final ExamConfig config;
 
+  final SettingsService? settings;
   final ExplanationService? explanations;
   const ExamPage({
     super.key,
     required this.bank,
     required this.config,
+    this.settings,
     this.explanations,
   });
 
@@ -259,9 +262,7 @@ class _ExamPageState extends State<ExamPage> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
-            color: q.isMultiple
-                ? const Color(0xFFE3F2FD)
-                : AppColors.primarySoft,
+            color: Theme.of(context).colorScheme.primaryContainer,
             borderRadius: BorderRadius.circular(999),
           ),
           child: Text(
@@ -269,7 +270,7 @@ class _ExamPageState extends State<ExamPage> {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: q.isMultiple ? const Color(0xFF1565C0) : AppColors.primary,
+              color: Theme.of(context).colorScheme.primary,
             ),
           ),
         ),
@@ -291,7 +292,7 @@ class _ExamPageState extends State<ExamPage> {
           value: total == 0 ? 0 : done / total,
           minHeight: 3,
           backgroundColor: Colors.transparent,
-          color: AppColors.primary,
+          color: Theme.of(context).colorScheme.primary,
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -371,12 +372,14 @@ class _ExamPageState extends State<ExamPage> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(8),
                   color: current
-                      ? AppColors.primary
+                      ? Theme.of(context).colorScheme.primary
                       : answered
-                      ? AppColors.primarySoft
+                      ? Theme.of(context).colorScheme.primaryContainer
                       : Colors.transparent,
                   border: Border.all(
-                    color: current ? AppColors.primary : AppColors.divider,
+                    color: current
+                        ? Theme.of(context).colorScheme.primary
+                        : AppColors.divider,
                   ),
                 ),
                 child: Text(
@@ -455,6 +458,7 @@ class _ExamPageState extends State<ExamPage> {
     navigator.pushReplacement(
       MaterialPageRoute(
         builder: (_) => ResultPage(
+          settings: widget.settings,
           bank: widget.bank,
           session: _session,
           result: result,
@@ -480,7 +484,9 @@ class _TimerChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: low ? AppColors.badSoft : AppColors.primarySoft,
+        color: low
+            ? AppColors.badSoft
+            : Theme.of(context).colorScheme.primaryContainer,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
@@ -488,7 +494,7 @@ class _TimerChip extends StatelessWidget {
           Icon(
             Icons.timer_outlined,
             size: 16,
-            color: low ? AppColors.bad : AppColors.primary,
+            color: low ? AppColors.bad : Theme.of(context).colorScheme.primary,
           ),
           const SizedBox(width: 6),
           Text(
@@ -497,7 +503,9 @@ class _TimerChip extends StatelessWidget {
               fontSize: 13,
               fontWeight: FontWeight.w700,
               fontFeatures: const [FontFeature.tabularFigures()],
-              color: low ? AppColors.bad : AppColors.primary,
+              color: low
+                  ? AppColors.bad
+                  : Theme.of(context).colorScheme.primary,
             ),
           ),
         ],

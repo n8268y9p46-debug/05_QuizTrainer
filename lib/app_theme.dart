@@ -38,9 +38,12 @@ class AppTheme {
     ),
   ];
 
-  static ThemeData build({Brightness brightness = Brightness.light}) {
+  static ThemeData build({
+    Brightness brightness = Brightness.light,
+    bool red = false,
+  }) {
     final scheme = ColorScheme.fromSeed(
-      seedColor: AppColors.seed,
+      seedColor: red ? const Color(0xffb51d30) : AppColors.seed,
       brightness: brightness,
     );
     final isDark = brightness == Brightness.dark;

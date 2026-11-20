@@ -114,7 +114,7 @@ class _QuestionCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: blank
-                      ? AppColors.primarySoft
+                      ? Theme.of(context).colorScheme.primaryContainer
                       : correct
                       ? AppColors.okSoft
                       : AppColors.badSoft,
@@ -126,7 +126,7 @@ class _QuestionCard extends StatelessWidget {
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     color: blank
-                        ? AppColors.primary
+                        ? Theme.of(context).colorScheme.primary
                         : correct
                         ? AppColors.ok
                         : AppColors.bad,

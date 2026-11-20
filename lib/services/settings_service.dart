@@ -8,20 +8,34 @@ import 'package:material_ui/material_ui.dart';
 import 'import_repair.dart';
 
 class SettingsService extends ChangeNotifier {
+  bool red = false, confettiSeen = false, confettiEnabled = true;
   ThemeMode themeMode = ThemeMode.system;
   bool localModelEnabled = false;
   final LocalRepairAdvisor? localModel;
   LocalRepairAdvisor? get activeAdvisor =>
       localModelEnabled ? localModel : null;
   Future<void> _pending = Future.value();
-  Future<void> setPreferences({ThemeMode? theme, bool? enableModel}) async {
+  Future<void> setPreferences({
+    ThemeMode? theme,
+    bool? enableModel,
+    bool? redAccent,
+    bool? confetti,
+    bool? seen,
+  }) async {
     final oldTheme = themeMode, oldEnabled = localModelEnabled;
+    final previous = (red, confettiEnabled, confettiSeen);
+    red = redAccent ?? red;
+    confettiEnabled = confetti ?? confettiEnabled;
+    confettiSeen = seen ?? confettiSeen;
     themeMode = theme ?? themeMode;
     localModelEnabled = enableModel ?? localModelEnabled;
     notifyListeners();
     try {
       await save();
     } catch (_) {
+      red = previous.$1;
+      confettiEnabled = previous.$2;
+      confettiSeen = previous.$3;
       themeMode = oldTheme;
       localModelEnabled = oldEnabled;
       notifyListeners();
@@ -48,6 +62,9 @@ class SettingsService extends ChangeNotifier {
     themeMode =
         ThemeMode.values.where((v) => v.name == json['theme']).firstOrNull ??
         ThemeMode.system;
+    red = json['red'] == true;
+    confettiSeen = json['confettiSeen'] == true;
+    confettiEnabled = json['confettiEnabled'] != false;
     localModelEnabled = json['enableLocalModel'] == true;
     final config = json['lastConfig'] as Map<String, dynamic>?;
     if (config != null) lastConfig = ExamConfig.fromMap(config);
@@ -59,6 +76,9 @@ class SettingsService extends ChangeNotifier {
     final data = jsonEncode({
       'lastConfig': lastConfig?.toMap(),
       'theme': themeMode.name,
+      'red': red,
+      'confettiSeen': confettiSeen,
+      'confettiEnabled': confettiEnabled,
       'enableLocalModel': localModelEnabled,
     });
     final write = _pending.then((_) async {

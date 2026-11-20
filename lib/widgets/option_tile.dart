@@ -27,10 +27,10 @@ class OptionTile extends StatelessWidget {
     this.onTap,
   });
 
-  Color get _border {
+  Color _border(BuildContext context) {
     switch (state) {
       case OptionState.selected:
-        return AppColors.primary;
+        return Theme.of(context).colorScheme.primary;
       case OptionState.correct:
         return AppColors.ok;
       case OptionState.wrong:
@@ -40,10 +40,10 @@ class OptionTile extends StatelessWidget {
     }
   }
 
-  Color get _bg {
+  Color _bg(BuildContext context) {
     switch (state) {
       case OptionState.selected:
-        return AppColors.primarySoft;
+        return Theme.of(context).colorScheme.primaryContainer;
       case OptionState.correct:
         return AppColors.okSoft;
       case OptionState.wrong:
@@ -53,10 +53,10 @@ class OptionTile extends StatelessWidget {
     }
   }
 
-  Color get _badge {
+  Color _badge(BuildContext context) {
     switch (state) {
       case OptionState.selected:
-        return AppColors.primary;
+        return Theme.of(context).colorScheme.primary;
       case OptionState.correct:
         return AppColors.ok;
       case OptionState.wrong:
@@ -76,10 +76,10 @@ class OptionTile extends StatelessWidget {
             Theme.of(context).brightness == Brightness.dark &&
                 state != OptionState.normal
             ? Color.alphaBlend(
-                _badge.withValues(alpha: 0.38),
+                _badge(context).withValues(alpha: 0.38),
                 Theme.of(context).colorScheme.surface,
               )
-            : _bg,
+            : _bg(context),
         borderRadius: BorderRadius.circular(AppTheme.radiusSm),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppTheme.radiusSm),
@@ -89,7 +89,7 @@ class OptionTile extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(AppTheme.radiusSm),
               border: Border.all(
-                color: _border,
+                color: _border(context),
                 width: state == OptionState.normal ? 1 : 1.6,
               ),
             ),
@@ -101,7 +101,7 @@ class OptionTile extends StatelessWidget {
                   height: 26,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: _badge,
+                    color: _badge(context),
                     borderRadius: BorderRadius.circular(isMultiple ? 6 : 13),
                   ),
                   child: Text(

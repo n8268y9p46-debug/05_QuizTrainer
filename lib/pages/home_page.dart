@@ -243,6 +243,7 @@ class _HomePageState extends State<HomePage> {
     await navigator.push(
       MaterialPageRoute<void>(
         builder: (_) => ExamPage(
+          settings: widget.settings,
           bank: ready,
           config: config,
           explanations: widget.explanations,

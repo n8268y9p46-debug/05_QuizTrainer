@@ -263,7 +263,7 @@ class _SetupPageState extends State<SetupPage> {
       decoration: AppTheme.cardDecoration(context),
       child: Row(
         children: [
-          const Icon(Icons.folder_open, color: AppColors.primary),
+          Icon(Icons.folder_open, color: Theme.of(context).colorScheme.primary),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -490,9 +490,13 @@ class _ModeCard extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-          color: selected ? AppColors.primarySoft : Colors.transparent,
+          color: selected
+              ? Theme.of(context).colorScheme.primaryContainer
+              : Colors.transparent,
           border: Border.all(
-            color: selected ? AppColors.primary : AppColors.divider,
+            color: selected
+                ? Theme.of(context).colorScheme.primary
+                : AppColors.divider,
             width: selected ? 1.6 : 1,
           ),
         ),
@@ -506,14 +510,18 @@ class _ModeCard extends StatelessWidget {
                       ? Icons.assignment_outlined
                       : Icons.rule,
                   size: 20,
-                  color: selected ? AppColors.primary : AppColors.inkSoft,
+                  color: selected
+                      ? Theme.of(context).colorScheme.primary
+                      : AppColors.inkSoft,
                 ),
                 const SizedBox(width: 8),
                 Text(
                   mode.label,
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: selected ? AppColors.primary : null,
+                    color: selected
+                        ? Theme.of(context).colorScheme.primary
+                        : null,
                   ),
                 ),
               ],

@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_theme.dart';
 import '../exam_engine.dart';
 import '../models.dart';
+import '../services/settings_service.dart';
 import '../widgets/pass_confetti.dart';
 import '../services/explanation_service.dart';
 import 'review_page.dart';
@@ -20,6 +21,7 @@ class ResultPage extends StatelessWidget {
   final ScoreResult result;
   final ExamEngine engine;
   final Duration used;
+  final SettingsService? settings;
   final ExplanationService? explanations;
 
   const ResultPage({
@@ -29,6 +31,7 @@ class ResultPage extends StatelessWidget {
     required this.result,
     required this.engine,
     required this.used,
+    this.settings,
     this.explanations,
   });
 
@@ -56,8 +59,11 @@ class ResultPage extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: 28),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(AppTheme.radius),
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF3F51B5), Color(0xFF5C6BC0)],
+                          gradient: LinearGradient(
+                            colors: [
+                              Theme.of(context).colorScheme.primary,
+                              Theme.of(context).colorScheme.primary,
+                            ],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
@@ -178,7 +184,23 @@ class ResultPage extends StatelessWidget {
               ),
             ),
           ),
-          if (result.passed) const Positioned.fill(child: PassConfetti()),
+          if (result.passed && (settings?.confettiEnabled ?? true))
+            Positioned.fill(
+              child: PassConfetti(
+                onStarted: () async {
+                  if (settings != null && !settings!.confettiSeen) {
+                    try {
+                      await settings!.setPreferences(seen: true);
+                    } catch (_) {
+                      if (context.mounted)
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('礼花设置解锁状态保存失败')),
+                        );
+                    }
+                  }
+                },
+              ),
+            ),
         ],
       ),
     );

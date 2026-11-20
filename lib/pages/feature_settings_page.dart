@@ -29,10 +29,20 @@ class _FeatureSettingsPageState extends State<FeatureSettingsPage> {
     }
   }
 
-  Future<void> change({ThemeMode? theme, bool? model}) async {
+  Future<void> change({
+    ThemeMode? theme,
+    bool? model,
+    bool? red,
+    bool? confetti,
+  }) async {
     setState(() => saving = true);
     try {
-      await widget.settings.setPreferences(theme: theme, enableModel: model);
+      await widget.settings.setPreferences(
+        theme: theme,
+        enableModel: model,
+        redAccent: red,
+        confetti: confetti,
+      );
     } catch (_) {
       message('设置保存失败，请重试。');
     } finally {
@@ -113,6 +123,19 @@ class _FeatureSettingsPageState extends State<FeatureSettingsPage> {
             ),
             onChanged: saving ? null : (v) => change(model: v),
           ),
+          const ListTile(title: Text('趣味功能')),
+          SwitchListTile(
+            title: const Text('我讨厌蓝色!'),
+            value: widget.settings.red,
+            onChanged: saving ? null : (v) => change(red: v),
+          ),
+          if (widget.settings.confettiSeen)
+            SwitchListTile(
+              title: const Text('小孩子才需要礼花'),
+              subtitle: const Text('合格时播放礼花'),
+              value: widget.settings.confettiEnabled,
+              onChanged: saving ? null : (v) => change(confetti: v),
+            ),
           ListTile(
             leading: const Icon(Icons.menu_book_outlined),
             title: const Text('使用教程'),

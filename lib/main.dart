@@ -87,8 +87,8 @@ class QuizTrainerApp extends StatelessWidget {
       themeMode: settings.themeMode,
       title: 'QuizTrainer · 题库训练器',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.build(),
-      darkTheme: AppTheme.build(brightness: Brightness.dark),
+      theme: AppTheme.build(red: settings.red),
+      darkTheme: AppTheme.build(red: settings.red, brightness: Brightness.dark),
       home: HomePage(
         repo: repo,
         settings: settings,
