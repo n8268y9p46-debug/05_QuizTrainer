@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:material_ui/material_ui.dart';
 
+typedef ImportInput = ({String? path, String? text});
+
 class ImportFileDialog extends StatefulWidget {
   final String title, hint;
   final bool explanations;
@@ -17,7 +19,15 @@ class ImportFileDialog extends StatefulWidget {
 }
 
 class _ImportFileDialogState extends State<ImportFileDialog> {
+  final _text = TextEditingController();
   bool over = false;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
   String? error;
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -27,6 +37,21 @@ class _ImportFileDialogState extends State<ImportFileDialog> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(widget.hint),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: 500,
+            child: TextField(
+              controller: _text,
+              minLines: 3,
+              maxLines: 6,
+              keyboardType: TextInputType.multiline,
+              decoration: const InputDecoration(
+                labelText: '粘贴或输入文字',
+                hintText: '可以直接粘贴 AI 返回的题库内容',
+                alignLabelWithHint: true,
+              ),
+            ),
+          ),
           if (Platform.isWindows)
             Padding(
               padding: const EdgeInsets.only(top: 12),
@@ -59,7 +84,10 @@ class _ImportFileDialogState extends State<ImportFileDialog> {
                   }
                   if (context.mounted &&
                       ModalRoute.of(context)?.isCurrent == true) {
-                    Navigator.pop(context, item.path);
+                    Navigator.pop<ImportInput>(context, (
+                      path: item.path,
+                      text: null,
+                    ));
                   }
                 },
                 child: Container(
@@ -83,9 +111,22 @@ class _ImportFileDialogState extends State<ImportFileDialog> {
         onPressed: () => Navigator.pop(context),
         child: const Text('取消'),
       ),
-      FilledButton(
-        onPressed: () => Navigator.pop(context, ''),
+      OutlinedButton(
+        onPressed: () =>
+            Navigator.pop<ImportInput>(context, (path: '', text: null)),
         child: const Text('浏览文件'),
+      ),
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _text,
+        builder: (context, value, _) => FilledButton(
+          onPressed: value.text.trim().isEmpty
+              ? null
+              : () => Navigator.pop<ImportInput>(context, (
+                  path: null,
+                  text: value.text,
+                )),
+          child: const Text('识别文字'),
+        ),
       ),
     ],
   );

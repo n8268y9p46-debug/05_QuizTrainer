@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:pdfrx/pdfrx.dart';
 
 const _documents = MethodChannel('quiz_trainer/documents');
+const maxBankFileBytes = 50 * 1024 * 1024;
 const _bankExtensions = ['txt', 'json', 'pdf', 'docx', 'csv', 'tsv'];
 
 Future<PlatformFile?> pickBankFile({bool explanations = false}) async {
@@ -36,7 +37,7 @@ Future<PlatformFile?> pickBankFile({bool explanations = false}) async {
 Future<String> readBankFile(PlatformFile selected) async {
   final path = selected.path;
   if (path == null) throw const FormatException('无法读取所选文件。');
-  if (selected.size > 50 * 1024 * 1024) {
+  if (selected.size > maxBankFileBytes) {
     throw const FormatException('题库文件超过 50 MB。');
   }
   final extension = selected.extension?.toLowerCase();
