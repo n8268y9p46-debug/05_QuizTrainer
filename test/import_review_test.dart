@@ -23,6 +23,7 @@ void main() {
       ].join('\n'),
       bank,
       ImportKind.complete,
+      normalize: false,
     );
     expect(first.changed, 0);
     final result = recheckAnnotations(first.bank);

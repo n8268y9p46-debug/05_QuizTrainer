@@ -290,11 +290,62 @@ List<Map<String, dynamic>> _explanationRows(
   return rows;
 }
 
+Map<String, dynamic> normalizeImportFields(
+  Map<String, dynamic> fields,
+  String header,
+) {
+  final row = Map<String, dynamic>.of(fields);
+  final stem = row['stem']?.toString().trimRight() ?? '';
+  final id = row['id'];
+  if (row['brokenHeader'] == true) {
+    final m = RegExp(
+      r'^\s*\d+\.\s*\[[^\]]+\]\s*\((MC[1-4]-\d+)([\u4e00-\u9fff][\u4e00-\u9fff（）”\s]{0,25}[：？）])\)\s*$',
+    ).firstMatch(header);
+    if (m == null ||
+        m[1] != id ||
+        stem.isEmpty ||
+        RegExp(r'[：？。！？]$').hasMatch(stem))
+      return fields;
+    row['stem'] = stem + m[2]!;
+    row.remove('brokenHeader');
+  }
+  final answer = row['answer'];
+  if (answer is! String) return row;
+  final tail = RegExp(r'^([A-H])([\u4e00-\u9fff][\u4e00-\u9fff，]{2,80}[：？])$')
+      .firstMatch(answer.trim());
+  if (tail != null &&
+      row['expectedAnswers'] == 1 &&
+      stem.endsWith('，') &&
+      fields['brokenHeader'] != true) {
+    row['stem'] = stem + tail[2]!;
+    row['answer'] = tail[1];
+    return row;
+  }
+  final tag = RegExp(r'^([^()（）]+?)\s*[（(]\s*(多选|单选|判断)题?\s*[)）]$')
+      .firstMatch(answer.trim());
+  if (tag == null) return row;
+  final type = {'多选': 'multiple', '单选': 'single', '判断': 'judgment'}[tag[2]]!;
+  final declared = row['type'];
+  if (declared != null && !{type, tag[2], '${tag[2]}题'}.contains(declared)) {
+    if (!(row['expectedAnswers'] == 1 &&
+        declared == 'single' &&
+        type == 'multiple' &&
+        id is String &&
+        RegExp(r'^MC1-\d+$').hasMatch(id)))
+      return row;
+    row.remove('expectedAnswers');
+  }
+  row['answer'] = tag[1]!.trim();
+  row['type'] = type;
+  return row;
+}
+
 ImportPreview previewImport(
   String text,
   QuestionBank bank,
   ImportKind kind, {
   String source = '',
+  bool normalize = true,
 }) {
   final issues = <String>[];
   final notes = <String>[];
@@ -357,7 +408,14 @@ ImportPreview previewImport(
   final pendingExplanations = Map<String, String>.of(bank.pendingExplanations);
   var changed = 0;
   var unchanged = 0;
-  for (final row in rows) {
+  for (final original in rows) {
+    final lines = original['_lines'];
+    final row = normalize && kind == ImportKind.complete
+        ? normalizeImportFields(
+            original,
+            lines is List && lines.isNotEmpty ? lines.first.toString() : '',
+          )
+        : original;
     final id = (row['id']?.toString() ?? '').trim();
     final page = row['sourcePage'];
     final location = page == null ? id : '$id（第 $page 页）';

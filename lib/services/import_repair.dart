@@ -51,9 +51,6 @@ QuestionBank removeReviewItem(QuestionBank bank, ImportIssue issue) {
 /// Retry only answer-field annotations. Parentheses in question text or options
 /// are part of the question and are never removed.
 ({QuestionBank bank, int added}) recheckAnnotations(QuestionBank bank) {
-  final suffix = RegExp(
-    r'^\s*(.+?)\s*(?:（\s*(单选题?|多选题?|判断题?)\s*）|\(\s*(单选题?|多选题?|判断题?)\s*\))\s*$',
-  );
   final idCounts = <String, int>{};
   for (final item in bank.importIssues.where((i) => i.kind == 'complete')) {
     final id = item.fields['id'].toString();
@@ -67,7 +64,12 @@ QuestionBank removeReviewItem(QuestionBank bank, ImportIssue issue) {
   final candidates = <String, ImportIssue>{};
   for (final item in bank.importIssues) {
     if (item.kind != 'complete' ||
-        !{'答案格式有误', '答案数量与题型不符', '答案数量与题目编码不符'}.contains(item.reason)) {
+        !{
+          '题号行混入正文，请核对原文',
+          '答案格式有误',
+          '答案数量与题型不符',
+          '答案数量与题目编码不符',
+        }.contains(item.reason)) {
       continue;
     }
     final fields = item.fields;
@@ -79,22 +81,7 @@ QuestionBank removeReviewItem(QuestionBank bank, ImportIssue issue) {
         answer is! String) {
       continue;
     }
-    final match = suffix.firstMatch(answer);
-    if (match == null || RegExp(r'[()（）]').hasMatch(match[1]!)) continue;
-    final tag = (match[2] ?? match[3]!).replaceAll('题', '');
-    final type = {'多选': 'multiple', '单选': 'single', '判断': 'judgment'}[tag]!;
-    final declared = fields['type']?.toString();
-    final coded =
-        fields['expectedAnswers'] != null &&
-        RegExp(r'^MC[1-4]-\d+$').hasMatch(id);
-    if (declared != null &&
-        !coded &&
-        !{type, tag, '$tag题'}.contains(declared)) {
-      continue;
-    }
-    final row = Map<String, dynamic>.from(fields)..remove('expectedAnswers');
-    row['type'] = type;
-    row['answer'] = match[1]!.trim();
+    final row = normalizeImportFields(fields, item.raw.split('\n').first);
     rows.add(row);
     candidates[id] = item;
   }
