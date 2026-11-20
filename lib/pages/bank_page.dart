@@ -9,6 +9,7 @@ import '../models.dart';
 import '../services/bank_import.dart';
 import '../services/bank_repository.dart';
 import '../services/bank_rule.dart';
+import '../services/bank_text_file.dart';
 import 'receive_page.dart';
 import 'import_review_page.dart';
 import '../services/import_repair.dart';
@@ -116,6 +117,38 @@ class _BankPageState extends State<BankPage> {
     await _import(upload.kind, upload: upload.file);
   }
 
+  Future<void> _offerTextExport(PlatformFile draft) async {
+    final format = await showDialog<BankTextFormat>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('保留原文文件？'),
+        content: const Text('可以另存一份原文。选择「不保留」时，只在缓存中留一份临时 TXT。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('不保留'),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(ctx, BankTextFormat.txt),
+            child: const Text('保存为 TXT'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, BankTextFormat.docx),
+            child: const Text('保存为 DOCX'),
+          ),
+        ],
+      ),
+    );
+    if (format == null || !mounted) return;
+    try {
+      if (await exportBankText(draft, format)) _message('已保留原文文件');
+    } on FormatException catch (error) {
+      _message(error.message.toString());
+    } catch (_) {
+      _message('原文文件保存失败，可以继续导入题库。');
+    }
+  }
+
   Future<void> _import(ImportKind kind, {PlatformFile? upload}) async {
     final title = switch (kind) {
       ImportKind.complete => '整体导入',
@@ -123,9 +156,9 @@ class _BankPageState extends State<BankPage> {
       ImportKind.answers => '导入答案',
       ImportKind.explanations => '导入文字解析',
     };
-    final path = upload != null
-        ? ''
-        : await showDialog<String>(
+    final choice = upload != null
+        ? null
+        : await showDialog<ImportInput>(
             context: context,
             builder: (_) => ImportFileDialog(
               title: title,
@@ -133,13 +166,17 @@ class _BankPageState extends State<BankPage> {
               hint: '支持 DOCX、CSV、TSV、TXT、JSON 和文字 PDF。表格按题号匹配到当前题库。',
             ),
           );
-    if (path == null || !mounted) return;
+    if (!mounted || (upload == null && choice == null)) return;
+    final path = choice?.path;
+    final pastedText = choice?.text;
     setState(() => _busy = true);
     PlatformFile? selected;
     try {
       final file =
           upload ??
-          (path.isEmpty
+          (pastedText != null
+              ? await cacheBankText(pastedText)
+              : path == null || path.isEmpty
               ? await pickBankFile(
                   explanations: kind == ImportKind.explanations,
                 )
@@ -156,9 +193,11 @@ class _BankPageState extends State<BankPage> {
       late ImportPreview preview;
       try {
         text = await readBankFile(file);
+        if (pastedText != null && mounted) await _offerTextExport(file);
+        if (!mounted) return;
         final input = await applyBankRule(
           current.ruleFor(kind.name),
-          text,
+          pastedText == null ? text : pastedBankTextForRecognition(text),
           javascript: current.javascriptRules.containsKey(kind.name),
         );
         preview = previewImport(input, base, kind, source: file.name);
@@ -227,7 +266,7 @@ class _BankPageState extends State<BankPage> {
       _message('读取或保存失败，请检查文件和设备存储。');
     } finally {
       final temporary = selected?.path;
-      if (Platform.isAndroid && temporary != null) {
+      if (pastedText == null && Platform.isAndroid && temporary != null) {
         try {
           await File(temporary).delete();
         } on FileSystemException {
