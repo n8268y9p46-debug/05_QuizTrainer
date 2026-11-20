@@ -4,8 +4,12 @@ import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
 
-/// Input and output are document text. No host callbacks are exposed to Lua.
-Future<String> applyBankRule(String script, String text) async {
+/// Both engines receive extracted document text and run in a worker isolate.
+Future<String> applyBankRule(
+  String script,
+  String text, {
+  bool javascript = false,
+}) async {
   if (script.trim().isEmpty) return text;
   if (script.length > 32768 ||
       text.length > 8 * 1024 * 1024 ||
@@ -21,7 +25,7 @@ Future<String> applyBankRule(String script, String text) async {
         .lookupFunction<
           Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>, Pointer<Int32>),
           Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>, Pointer<Int32>)
-        >('quiz_rule');
+        >(javascript ? 'quiz_js_rule' : 'quiz_rule');
     final release = lib
         .lookupFunction<
           Void Function(Pointer<Utf8>),
@@ -30,14 +34,19 @@ Future<String> applyBankRule(String script, String text) async {
     return using((arena) {
       final ok = arena<Int32>();
       final output = run(
-        script.toNativeUtf8(allocator: arena),
+        (javascript ? '(function(text){\n"use strict";\n$script\n})' : script)
+            .toNativeUtf8(allocator: arena),
         text.toNativeUtf8(allocator: arena),
         ok,
       );
       if (output == nullptr) throw const FormatException('运行规则时内存不足。');
       try {
         final value = output.toDartString();
-        if (ok.value == 0) throw FormatException('Lua 规则执行失败：$value');
+        if (ok.value == 0) {
+          throw FormatException(
+            '${javascript ? "JavaScript" : "Lua"} 规则执行失败：$value',
+          );
+        }
         return value;
       } finally {
         release(output);

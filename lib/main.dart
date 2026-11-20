@@ -19,6 +19,9 @@ Future<void> main() async {
     yield LicenseEntryWithLineBreaks([
       'Lua 5.4.8',
     ], await rootBundle.loadString('assets/licenses/Lua.txt'));
+    yield LicenseEntryWithLineBreaks([
+      'QuickJS-ng 0.18.0',
+    ], await rootBundle.loadString('assets/licenses/QuickJS.txt'));
     if (!Platform.isAndroid) return;
     final data = jsonDecode(
       await rootBundle.loadString('assets/licenses/android.json'),

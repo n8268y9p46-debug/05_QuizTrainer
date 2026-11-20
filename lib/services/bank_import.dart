@@ -412,7 +412,7 @@ ImportPreview previewImport(
             throw const FormatException('缺少解析文字；图片可在题库内单独添加');
           }
           if (previous == null) {
-            if (bank.explanationRule.isNotEmpty) {
+            if (bank.ruleFor(kind.name).isNotEmpty) {
               throw const FormatException('规则输出的题号不在当前题库');
             }
             pendingExplanations[id] = explanation;
@@ -532,6 +532,7 @@ ImportPreview previewImport(
           )
           .toList(),
       explanationRule: bank.explanationRule,
+      javascriptRules: bank.javascriptRules,
       questions: result.values.toList(),
       pendingAnswers: pendingAnswers,
       pendingExplanations: pendingExplanations,

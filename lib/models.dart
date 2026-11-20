@@ -197,6 +197,10 @@ class QuestionBank {
   final Map<String, Object?> pendingAnswers;
   final Map<String, String> pendingExplanations;
   final String explanationRule;
+  final Map<String, String> javascriptRules;
+  String ruleFor(String purpose) =>
+      javascriptRules[purpose] ??
+      (purpose == 'explanations' ? explanationRule : '');
   final List<ImportIssue> importIssues;
   QuestionBank revised({
     List<Question>? questions,
@@ -205,11 +209,13 @@ class QuestionBank {
     Map<String, String>? pendingExplanations,
     String? source,
     String? explanationRule,
+    Map<String, String>? javascriptRules,
   }) => QuestionBank(
     id: id,
     name: name,
     source: source ?? this.source,
     explanationRule: explanationRule ?? this.explanationRule,
+    javascriptRules: javascriptRules ?? this.javascriptRules,
     questions: questions ?? this.questions,
     importIssues: importIssues ?? this.importIssues,
     pendingAnswers: pendingAnswers ?? this.pendingAnswers,
@@ -224,6 +230,7 @@ class QuestionBank {
     this.pendingAnswers = const {},
     this.pendingExplanations = const {},
     this.explanationRule = '',
+    this.javascriptRules = const {},
     this.importIssues = const [],
   });
 

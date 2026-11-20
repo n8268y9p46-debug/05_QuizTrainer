@@ -11,6 +11,7 @@ import '../services/bank_repository.dart';
 import '../services/bank_rule.dart';
 import 'receive_page.dart';
 import 'import_review_page.dart';
+import 'bank_rules_page.dart';
 import '../widgets/import_file_dialog.dart';
 import '../services/pick_import_file.dart';
 import '../widgets/explanation_media.dart';
@@ -40,57 +41,14 @@ class _BankPageState extends State<BankPage> {
   }
 
   Future<void> _editRule() async {
-    final saved = bank.explanationRule;
-    var draft = saved;
-    final value = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('解析导入规则 · ${bank.name}'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Lua 5.4 · 输入 text 为解析全文，返回可预览的 TXT 或 JSON。可用 string、table 库。留空使用内置识别。',
-              ),
-              const SelectableText('示例：return (text:gsub("【详解】", "解析："))'),
-              TextFormField(
-                initialValue: saved,
-                minLines: 3,
-                maxLines: 8,
-                maxLength: 32768,
-                decoration: const InputDecoration(labelText: '本题库 Lua 规则'),
-                onChanged: (v) => draft = v,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, draft.trim()),
-            child: const Text('保存规则'),
-          ),
-        ],
-      ),
+    final rules = await Navigator.push<BankRulesDraft>(
+      context,
+      MaterialPageRoute(builder: (_) => BankRulesPage(bank: bank)),
     );
-    if (value == null || !mounted) return;
-    final current = bank;
+    if (rules == null || !mounted) return;
     try {
       await widget.repo.addBank(
-        QuestionBank(
-          id: current.id,
-          name: current.name,
-          source: current.source,
-          questions: current.questions,
-          pendingAnswers: current.pendingAnswers,
-          pendingExplanations: current.pendingExplanations,
-          explanationRule: value,
-          importIssues: current.importIssues,
-        ),
+        bank.revised(explanationRule: rules.lua, javascriptRules: rules.js),
       );
       _message('当前题库规则已保存');
     } catch (_) {
@@ -157,9 +115,11 @@ class _BankPageState extends State<BankPage> {
       late ImportPreview preview;
       try {
         text = await readBankFile(file);
-        final input = kind == ImportKind.explanations
-            ? await applyBankRule(current.explanationRule, text)
-            : text;
+        final input = await applyBankRule(
+          current.ruleFor(kind.name),
+          text,
+          javascript: current.javascriptRules.containsKey(kind.name),
+        );
         preview = previewImport(input, base, kind, source: file.name);
       } on FormatException catch (e) {
         final issue = ImportIssue(file.name, kind.name, e.message, text, {});
@@ -273,6 +233,7 @@ class _BankPageState extends State<BankPage> {
         name: current.name,
         source: current.source,
         explanationRule: current.explanationRule,
+        javascriptRules: current.javascriptRules,
         importIssues: current.importIssues,
         pendingAnswers: current.pendingAnswers,
         pendingExplanations: current.pendingExplanations,
@@ -333,7 +294,7 @@ class _BankPageState extends State<BankPage> {
           IconButton(
             onPressed: _busy ? null : _editRule,
             icon: const Icon(Icons.code),
-            tooltip: '解析导入规则',
+            tooltip: '识别脚本',
           ),
           IconButton(
             onPressed: _format,
