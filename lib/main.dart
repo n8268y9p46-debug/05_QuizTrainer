@@ -81,11 +81,19 @@ class QuizTrainerApp extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'QuizTrainer · 题库训练器',
-    debugShowCheckedModeBanner: false,
-    theme: AppTheme.build(),
-    darkTheme: AppTheme.build(brightness: Brightness.dark),
-    home: HomePage(repo: repo, settings: settings, explanations: explanations),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: settings,
+    builder: (context, _) => MaterialApp(
+      themeMode: settings.themeMode,
+      title: 'QuizTrainer · 题库训练器',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.build(),
+      darkTheme: AppTheme.build(brightness: Brightness.dark),
+      home: HomePage(
+        repo: repo,
+        settings: settings,
+        explanations: explanations,
+      ),
+    ),
   );
 }

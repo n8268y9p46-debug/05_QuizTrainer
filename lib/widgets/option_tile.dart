@@ -72,7 +72,14 @@ class OptionTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
-        color: _bg,
+        color:
+            Theme.of(context).brightness == Brightness.dark &&
+                state != OptionState.normal
+            ? Color.alphaBlend(
+                _badge.withValues(alpha: 0.38),
+                Theme.of(context).colorScheme.surface,
+              )
+            : _bg,
         borderRadius: BorderRadius.circular(AppTheme.radiusSm),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppTheme.radiusSm),

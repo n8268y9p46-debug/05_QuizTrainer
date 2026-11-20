@@ -5,12 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
+import '../notice_data.dart';
 import '../services/bank_repository.dart';
 import '../services/settings_service.dart';
 import '../services/explanation_service.dart';
 import '../widgets/bank_template_button.dart';
 import 'ai_settings_page.dart';
 import 'bank_page.dart';
+import 'feature_settings_page.dart';
 import 'exam_page.dart';
 import 'setup_page.dart';
 
@@ -40,7 +42,11 @@ class _HomePageState extends State<HomePage> {
 
   void _manage(QuestionBank bank) => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => BankPage(repo: widget.repo, initialBank: bank),
+      builder: (_) => BankPage(
+        repo: widget.repo,
+        initialBank: bank,
+        advisor: widget.settings.activeAdvisor,
+      ),
     ),
   );
 
@@ -155,9 +161,7 @@ class _HomePageState extends State<HomePage> {
       context: context,
       applicationName: 'QuizTrainer · 题库训练器',
       applicationVersion: version,
-      applicationLegalese:
-          '非商业许可：可修改、可分享，禁止商用。\n'
-          'Copyright (C) 2026 Hull City Chinese Supporters Network',
+      applicationLegalese: NoticeData.aboutLine,
       children: const [
         Text('支持单选、多选和判断题。大题及主观题暂不支持作答和判分。'),
         SizedBox(height: 8),
@@ -177,6 +181,19 @@ class _HomePageState extends State<HomePage> {
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => AiSettingsPage(service: widget.explanations),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: '功能设置',
+          icon: const Icon(Icons.settings_outlined),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => FeatureSettingsPage(
+                settings: widget.settings,
+                repo: widget.repo,
+              ),
             ),
           ),
         ),

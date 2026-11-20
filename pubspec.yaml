@@ -1,13 +1,14 @@
 name: quiz_trainer
 description: QuizTrainer - 题库训练器（题目/答案/解析导入，按比例抽题，模拟考与纠错模式，预留 AI 解析接口）
 publish_to: "none"
-version: 0.2.2+6
+version: 0.2.3+7
 
 environment:
   sdk: ">=3.14.0 <4.0.0"
   flutter: ">=3.50.0"
 
 dependencies:
+  url_launcher: 6.3.3
   ffi: 2.2.0
   archive: 4.7.1
   xml: 7.1.0

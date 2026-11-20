@@ -11,6 +11,7 @@ import '../services/bank_repository.dart';
 import '../services/bank_rule.dart';
 import 'receive_page.dart';
 import 'import_review_page.dart';
+import '../services/import_repair.dart';
 import 'bank_rules_page.dart';
 import '../widgets/import_file_dialog.dart';
 import '../services/pick_import_file.dart';
@@ -21,7 +22,13 @@ class BankPage extends StatefulWidget {
   final BankRepository repo;
   final QuestionBank initialBank;
 
-  const BankPage({super.key, required this.repo, required this.initialBank});
+  final LocalRepairAdvisor? advisor;
+  const BankPage({
+    super.key,
+    required this.repo,
+    required this.initialBank,
+    this.advisor,
+  });
 
   @override
   State<BankPage> createState() => _BankPageState();
@@ -322,6 +329,7 @@ class _BankPageState extends State<BankPage> {
                                     context,
                                     MaterialPageRoute(
                                       builder: (_) => ImportReviewPage(
+                                        advisor: widget.advisor,
                                         repo: widget.repo,
                                         bankId: bank.id,
                                       ),
