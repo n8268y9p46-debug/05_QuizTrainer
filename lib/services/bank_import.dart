@@ -40,15 +40,21 @@ final _markers = RecognitionPipeline(
   ],
 );
 
-List<Map<String, dynamic>> _rows(String input) {
+List<Map<String, dynamic>> _rows(String input, List<String> fragments) {
   final text = input.replaceFirst('\uFEFF', '').trim();
   if (text.startsWith('[') || text.startsWith('{')) {
     final decoded = jsonDecode(text);
     final list = decoded is Map ? decoded['questions'] : decoded;
-    if (list is! List || list.any((v) => v is! Map<String, dynamic>)) {
+    if (list is! List) {
       throw const FormatException('需要题目数组或 questions 字段。');
     }
-    return list.cast<Map<String, dynamic>>();
+    return [
+      for (final item in list)
+        if (item is Map<String, dynamic>)
+          {...item, '_raw': jsonEncode(item)}
+        else
+          {'_raw': jsonEncode(item), 'conflict': '记录必须是题目对象'},
+    ];
   }
   final rows = <Map<String, dynamic>>[];
   final codedDocument = RegExp(
@@ -58,6 +64,14 @@ List<Map<String, dynamic>> _rows(String input) {
   Map<String, dynamic>? row;
   String? category;
   var field = '';
+  var orphan = <String>[];
+  void flush() {
+    if (orphan.isNotEmpty) {
+      fragments.add(orphan.join('\n'));
+      orphan = [];
+    }
+  }
+
   var page = 0;
   for (final segment in input.split('\u000c')) {
     page++;
@@ -74,6 +88,7 @@ List<Map<String, dynamic>> _rows(String input) {
       // Numbered measurements can occur inside a coded question's stem.
       final m = codedDocument && match?.category == 'number' ? null : match;
       if (m?.category == 'category') {
+        flush();
         category = m!.group(1);
         if (row != null && field == 'stem' && row['stem'] == '') {
           row['category'] = category;
@@ -83,9 +98,11 @@ List<Map<String, dynamic>> _rows(String input) {
       } else if (m?.category == 'id' ||
           m?.category == 'number' ||
           m?.category == 'coded') {
+        flush();
         final numbered = m!.category == 'number';
         final code = m.category == 'coded' ? m.group(3) : null;
         row = {
+          '_lines': <String>[raw],
           'id': code ?? m.group(1)!,
           'category': category,
           'sourcePage': input.contains('\u000c') ? page : null,
@@ -100,27 +117,35 @@ List<Map<String, dynamic>> _rows(String input) {
         };
         rows.add(row);
         field = 'stem';
-      } else if (row != null && m?.category == 'option') {
+      } else if (row == null) {
+        orphan.add(raw);
+      } else if (m?.category == 'option') {
+        row['_lines'].add(raw);
         row['labels'].add(m!.group(1)!.toUpperCase());
         row['options'].add(m.group(2)!);
         field = 'option';
-      } else if (row != null && m != null) {
+      } else if (m != null) {
+        row['_lines'].add(raw);
         field = m.category;
         if (field == 'answer' && row.containsKey(field)) {
           row['duplicateAnswer'] = true;
         }
         row[field] = m.group(1);
-      } else if (row != null) {
+      } else {
+        row['_lines'].add(raw);
         if ({'stem', 'explanation'}.contains(field)) {
           final previous = row[field] as String;
           row[field] = previous.isEmpty ? line : '$previous\n$line';
         } else if (field == 'option') {
           final options = row['options'] as List<String>;
           options.last += '\n$line';
+        } else {
+          fragments.add(raw);
         }
       }
     }
   }
+  flush();
   return rows;
 }
 
@@ -197,11 +222,12 @@ List<Map<String, dynamic>> _explanationRows(
   String input,
   QuestionBank bank,
   List<String> notes,
+  List<String> fragments,
 ) {
   final text = input.trimLeft();
   if (text.startsWith('{') || text.startsWith('[') && !text.startsWith('[答案')) {
     try {
-      return _rows(input);
+      return _rows(input, fragments);
     } on FormatException {
       // Human-readable headings may also use square brackets.
     }
@@ -210,7 +236,9 @@ List<Map<String, dynamic>> _explanationRows(
     r'^(.+?)\s*[(（【]\s*(?:参考答案|正确答案|答案)\s*[:：]\s*([^）)】]+)[）)】]\s*[:：]?\s*(.*)$',
   );
   final lines = const LineSplitter().convert(input);
-  if (!lines.any((line) => header.hasMatch(line.trim()))) return _rows(input);
+  if (!lines.any((line) => header.hasMatch(line.trim()))) {
+    return _rows(input, fragments);
+  }
   final byId = {for (final q in bank.questions) q.id.toLowerCase(): q};
   final byStem = <String, List<Question>>{};
   for (final q in bank.questions) {
@@ -221,7 +249,10 @@ List<Map<String, dynamic>> _explanationRows(
   for (final line in lines) {
     final match = header.firstMatch(line.trim());
     if (match == null) {
-      if (line.trim().isNotEmpty) unassigned++;
+      if (line.trim().isNotEmpty) {
+        unassigned++;
+        fragments.add(line);
+      }
       continue;
     }
     final heading = match[1]!.trim();
@@ -237,6 +268,7 @@ List<Map<String, dynamic>> _explanationRows(
         candidate ??
         (id == null && stemMatches.length == 1 ? stemMatches.single : null);
     final row = <String, dynamic>{
+      '_raw': line,
       'id': question?.id ?? id ?? heading,
       'answer': match[2],
       'explanation': match[3],
@@ -258,13 +290,63 @@ List<Map<String, dynamic>> _explanationRows(
   return rows;
 }
 
-ImportPreview previewImport(String text, QuestionBank bank, ImportKind kind) {
+ImportPreview previewImport(
+  String text,
+  QuestionBank bank,
+  ImportKind kind, {
+  String source = '',
+}) {
   final issues = <String>[];
   final notes = <String>[];
-  final rows = kind == ImportKind.explanations
-      ? _explanationRows(text, bank, notes)
-      : _rows(text);
-  if (rows.isEmpty) throw const FormatException('没有找到题号记录，请查看导入格式。');
+  final fragments = <String>[];
+  final retained = [...bank.importIssues];
+  final seen = retained
+      .map((i) => jsonEncode([i.source, i.kind, i.raw, i.reason]))
+      .toSet();
+  void retain(
+    String reason,
+    String raw,
+    Map<String, dynamic> fields, {
+    bool pending = false,
+  }) {
+    final entry = ImportIssue(
+      source,
+      kind.name,
+      reason,
+      raw,
+      fields,
+      pending: pending,
+    );
+    if (pending) {
+      retained.removeWhere(
+        (i) =>
+            i.pending && i.kind == kind.name && i.fields['id'] == fields['id'],
+      );
+      retained.add(entry);
+      return;
+    }
+    if (seen.add(jsonEncode([source, entry.kind, raw, reason]))) {
+      retained.add(entry);
+    }
+  }
+
+  List<Map<String, dynamic>> rows = [];
+  try {
+    rows = kind == ImportKind.explanations
+        ? _explanationRows(text, bank, notes, fragments)
+        : _rows(text, fragments);
+  } on FormatException catch (error) {
+    final reason = '格式无法识别（${error.message}）';
+    issues.add(reason);
+    retain(reason, text, {});
+  }
+  if (rows.isEmpty && issues.isEmpty && fragments.isEmpty) fragments.add(text);
+  for (final fragment in fragments) {
+    retain('未归入单题', fragment, {});
+  }
+  if (fragments.isNotEmpty && notes.isEmpty) {
+    notes.add('有 ${fragments.length} 段未识别内容可人工核对。');
+  }
   final ids = <String, int>{};
   for (final row in rows) {
     final id = (row['id']?.toString() ?? '').trim();
@@ -274,10 +356,22 @@ ImportPreview previewImport(String text, QuestionBank bank, ImportKind kind) {
   final pendingAnswers = Map<String, Object?>.of(bank.pendingAnswers);
   final pendingExplanations = Map<String, String>.of(bank.pendingExplanations);
   var changed = 0;
+  var unchanged = 0;
   for (final row in rows) {
     final id = (row['id']?.toString() ?? '').trim();
     final page = row['sourcePage'];
     final location = page == null ? id : '$id（第 $page 页）';
+    void record(String reason, {bool pending = false}) {
+      if (!pending) issues.add('$location：$reason');
+      final fields = Map<String, dynamic>.from(row)
+        ..remove('_lines')
+        ..remove('_raw');
+      final raw = row['_lines'] is List
+          ? (row['_lines'] as List).join('\n')
+          : row['_raw'] as String;
+      retain(reason, raw, fields, pending: pending);
+    }
+
     try {
       if (id.isEmpty || ids[id]! > 1) throw const FormatException('题号缺失或重复');
       if (row['conflict'] != null) {
@@ -298,6 +392,7 @@ ImportPreview previewImport(String text, QuestionBank bank, ImportKind kind) {
           }
           if (previous == null) {
             pendingAnswers[id] = raw;
+            record('待匹配答案', pending: true);
           } else {
             final answer = _answer(raw, previous);
             if (answer.isEmpty) throw const FormatException('缺少答案');
@@ -321,6 +416,7 @@ ImportPreview previewImport(String text, QuestionBank bank, ImportKind kind) {
               throw const FormatException('规则输出的题号不在当前题库');
             }
             pendingExplanations[id] = explanation;
+            record('待匹配解析', pending: true);
           } else {
             if ((previous.explanation ?? '').isNotEmpty &&
                 previous.explanation != explanation) {
@@ -331,7 +427,6 @@ ImportPreview previewImport(String text, QuestionBank bank, ImportKind kind) {
           }
         }
       } else {
-        if (previous != null) throw const FormatException('题号已存在，请用答案或解析入口补录');
         final type = _type(row['type'], row['answer']);
         final rawOptions = (row['options'] as List?) ?? [];
         final options = type == QuestionType.judgment && rawOptions.isEmpty
@@ -395,22 +490,47 @@ ImportPreview previewImport(String text, QuestionBank bank, ImportKind kind) {
             answer.length != expected) {
           throw const FormatException('答案数量与题目编码不符');
         }
+        if (previous != null) {
+          final same =
+              previous.type == type &&
+              previous.stem == stem &&
+              jsonEncode(previous.options) == jsonEncode(options) &&
+              (q.category == null || q.category == previous.category) &&
+              (kind == ImportKind.questions ||
+                  ((answer.isEmpty ||
+                          (previous.answer.length == answer.length &&
+                              previous.answer.containsAll(answer))) &&
+                      (q.explanation == null ||
+                          previous.explanation == q.explanation)));
+          if (!same) throw const FormatException('同题号已有不同内容，请核对或匹配已有题目');
+          unchanged++;
+          continue;
+        }
         result[id] = q.copyWith(answer: answer);
         if (answer.isNotEmpty) pendingAnswers.remove(id);
         pendingExplanations.remove(id);
       }
       changed++;
     } on FormatException catch (error) {
-      issues.add('$location：${error.message}');
+      record(error.message.toString());
     } on TypeError {
-      issues.add('$location：字段格式无效');
+      record('字段格式无效');
     }
   }
+  if (unchanged > 0) notes.add('已跳过 $unchanged 道相同的已入库题目。');
   return ImportPreview(
     QuestionBank(
       id: bank.id,
       name: bank.name,
       source: bank.source,
+      importIssues: retained
+          .where(
+            (i) =>
+                !i.pending ||
+                (i.kind == 'answers' ? pendingAnswers : pendingExplanations)
+                    .containsKey(i.fields['id']),
+          )
+          .toList(),
       explanationRule: bank.explanationRule,
       questions: result.values.toList(),
       pendingAnswers: pendingAnswers,

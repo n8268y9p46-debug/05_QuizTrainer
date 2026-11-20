@@ -1,0 +1,115 @@
+import 'dart:convert';
+
+import '../models.dart';
+import 'bank_import.dart';
+
+/// A local model may propose form values. Only the editor can apply them.
+abstract interface class LocalRepairAdvisor {
+  Future<Map<String, dynamic>> suggest(ImportIssue issue, QuestionBank bank);
+}
+
+List<ImportIssue> reviewItems(QuestionBank bank) {
+  final stored = {
+    for (final i in bank.importIssues.where((i) => i.pending))
+      (i.kind, i.fields['id']),
+  };
+  return [
+    ...bank.importIssues,
+    for (final e in bank.pendingAnswers.entries)
+      if (!stored.contains(('answers', e.key)))
+        ImportIssue(
+          '',
+          'answers',
+          '待匹配或核对的答案',
+          jsonEncode({'id': e.key, 'answer': e.value}),
+          {'id': e.key, 'answer': e.value},
+        ),
+    for (final e in bank.pendingExplanations.entries)
+      if (!stored.contains(('explanations', e.key)))
+        ImportIssue('', 'explanations', '待匹配的解析', e.value, {
+          'id': e.key,
+          'explanation': e.value,
+        }),
+  ];
+}
+
+QuestionBank removeReviewItem(QuestionBank bank, ImportIssue issue) {
+  if (bank.importIssues.contains(issue)) {
+    bank = bank.revised(
+      importIssues: bank.importIssues.where((item) => item != issue).toList(),
+    );
+    if (!issue.pending) return bank;
+  }
+  final id = issue.fields['id'];
+  return issue.kind == 'answers'
+      ? bank.revised(pendingAnswers: {...bank.pendingAnswers}..remove(id))
+      : bank.revised(
+          pendingExplanations: {...bank.pendingExplanations}..remove(id),
+        );
+}
+
+QuestionBank repairRecord(
+  QuestionBank bank,
+  ImportIssue issue,
+  Map<String, dynamic> draft, {
+  Question? target,
+}) {
+  final id = draft['id'] as String;
+  if (target == null && bank.questions.any((q) => q.id == id)) {
+    throw const FormatException('此题号已存在，请选择「匹配已有题目」。');
+  }
+  if (target != null && id != target.id) {
+    throw const FormatException('匹配时请保留目标题号。');
+  }
+  final base = removeReviewItem(bank, issue);
+  // Run the same type, option and answer checks as a normal import.
+  final probe = previewImport(
+    jsonEncode([draft]),
+    QuestionBank(
+      id: bank.id,
+      name: bank.name,
+      questions: const [],
+      pendingAnswers: base.pendingAnswers,
+      pendingExplanations: base.pendingExplanations,
+    ),
+    ImportKind.complete,
+  );
+  if (probe.issues.isNotEmpty || probe.changed != 1) {
+    throw FormatException(probe.issues.join('\n'));
+  }
+  final checked = probe.bank.questions.single;
+  final q = Question(
+    id: id,
+    type: checked.type,
+    stem: checked.stem,
+    options: checked.options,
+    answer: checked.answer,
+    explanation: checked.explanation,
+    explanationImages: target?.explanationImages ?? const [],
+    category: target?.category ?? issue.fields['category']?.toString(),
+    subject: target?.subject,
+    sourcePage:
+        target?.sourcePage ??
+        (issue.fields['sourcePage'] is int
+            ? issue.fields['sourcePage'] as int
+            : null),
+  );
+  return base.revised(
+    questions: [
+      for (final old in base.questions) old.id == id ? q : old,
+      if (target == null) q,
+    ],
+    importIssues: base.importIssues
+        .where(
+          (i) =>
+              !i.pending ||
+              (i.kind == 'answers'
+                      ? probe.bank.pendingAnswers
+                      : probe.bank.pendingExplanations)
+                  .containsKey(i.fields['id']),
+        )
+        .toList(),
+    pendingAnswers: probe.bank.pendingAnswers,
+    pendingExplanations: probe.bank.pendingExplanations,
+  );
+}

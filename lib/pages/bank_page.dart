@@ -10,6 +10,8 @@ import '../services/bank_import.dart';
 import '../services/bank_repository.dart';
 import '../services/bank_rule.dart';
 import 'receive_page.dart';
+import 'import_review_page.dart';
+import '../widgets/import_file_dialog.dart';
 import '../services/pick_import_file.dart';
 import '../widgets/explanation_media.dart';
 import '../widgets/bank_template_button.dart';
@@ -87,6 +89,7 @@ class _BankPageState extends State<BankPage> {
           pendingAnswers: current.pendingAnswers,
           pendingExplanations: current.pendingExplanations,
           explanationRule: value,
+          importIssues: current.importIssues,
         ),
       );
       _message('当前题库规则已保存');
@@ -115,62 +118,57 @@ class _BankPageState extends State<BankPage> {
       ImportKind.answers => '导入答案',
       ImportKind.explanations => '导入文字解析',
     };
-    final browse =
-        upload != null ||
-        await showDialog<bool>(
-              context: context,
-              builder: (context) => AlertDialog(
-                title: Text(title),
-                content: Text(
-                  kind == ImportKind.explanations
-                      ? '可选择 DOCX、TXT、JSON 或文字 PDF。仅在「${bank.name}」中匹配。逐题解析可以用“题号 摘要（答案：A）：说明”，或用完整题干代替题号。'
-                      : Platform.isAndroid
-                      ? '支持 TXT、JSON 和有文字层的 PDF。浏览时会打开“下载”，可用系统返回键退出。'
-                      : '请选择 TXT、JSON 或有文字层的 PDF。',
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('取消'),
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(context, true),
-                    child: const Text('浏览文件'),
-                  ),
-                ],
-              ),
-            ) ==
-            true;
-    if (!browse || !mounted) return;
+    final path = upload != null
+        ? ''
+        : await showDialog<String>(
+            context: context,
+            builder: (_) => ImportFileDialog(
+              title: title,
+              explanations: kind == ImportKind.explanations,
+              hint: kind == ImportKind.explanations
+                  ? '可选择 DOCX、TXT、JSON 或文字 PDF。仅在「${bank.name}」中匹配。'
+                  : '请选择 TXT、JSON 或有文字层的 PDF。',
+            ),
+          );
+    if (path == null || !mounted) return;
     setState(() => _busy = true);
     PlatformFile? selected;
     try {
       final file =
           upload ??
-          await pickBankFile(explanations: kind == ImportKind.explanations);
+          (path.isEmpty
+              ? await pickBankFile(
+                  explanations: kind == ImportKind.explanations,
+                )
+              : PlatformFile(
+                  path: path,
+                  name: File(path).uri.pathSegments.last,
+                  size: await File(path).length(),
+                ));
       selected = file;
       if (file == null || !mounted) return;
       if (file.extension?.toLowerCase() == 'docx' &&
           kind != ImportKind.explanations) {
         throw const FormatException('请从「导入文字解析」选择 Word 文件。');
       }
-      final text = await readBankFile(file);
+      var text = '';
       final current = bank;
-      final preview = previewImport(
-        kind == ImportKind.explanations
+      final base = current.revised(source: current.source ?? file.name);
+      late ImportPreview preview;
+      try {
+        text = await readBankFile(file);
+        final input = kind == ImportKind.explanations
             ? await applyBankRule(current.explanationRule, text)
-            : text,
-        QuestionBank(
-          id: current.id,
-          name: current.name,
-          explanationRule: current.explanationRule,
-          source: current.source ?? file.name,
-          questions: current.questions,
-          pendingAnswers: current.pendingAnswers,
-          pendingExplanations: current.pendingExplanations,
-        ),
-        kind,
-      );
+            : text;
+        preview = previewImport(input, base, kind, source: file.name);
+      } on FormatException catch (e) {
+        final issue = ImportIssue(file.name, kind.name, e.message, text, {});
+        preview = ImportPreview(
+          base.revised(importIssues: [...base.importIssues, issue]),
+          [e.message],
+          0,
+        );
+      }
       if (!mounted) return;
       final agreed = await showDialog<bool>(
         context: context,
@@ -188,13 +186,16 @@ class _BankPageState extends State<BankPage> {
                 Text(
                   '保存后可练习 ${preview.bank.readyCount} 道，待补答案 ${preview.bank.length - preview.bank.readyCount} 道。',
                 ),
+                if (preview.bank.importIssues.length >
+                    current.importIssues.length)
+                  const Text('保存后可在「识别待核对」查看原文并修正。'),
                 for (final note in preview.notes) Text(note),
                 if (preview.bank.pendingAnswers.isNotEmpty ||
                     preview.bank.pendingExplanations.isNotEmpty)
                   const Text('尚未匹配的答案或解析会保留，导入对应题目时自动匹配。'),
                 if (preview.issues.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  const Text('以下记录需修正后重导。'),
+                  const Text('以下记录需要人工核对。'),
                   for (final issue in preview.issues) Text(issue),
                 ],
               ],
@@ -205,10 +206,11 @@ class _BankPageState extends State<BankPage> {
               onPressed: () => Navigator.pop(context, false),
               child: const Text('取消导入'),
             ),
-            if (preview.changed > 0)
+            if (preview.changed > 0 ||
+                preview.bank.importIssues.length > current.importIssues.length)
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text('保存记录'),
+                child: Text(preview.changed == 0 ? '保存待核对内容' : '保存记录'),
               ),
           ],
         ),
@@ -271,6 +273,7 @@ class _BankPageState extends State<BankPage> {
         name: current.name,
         source: current.source,
         explanationRule: current.explanationRule,
+        importIssues: current.importIssues,
         pendingAnswers: current.pendingAnswers,
         pendingExplanations: current.pendingExplanations,
         questions: [
@@ -342,81 +345,129 @@ class _BankPageState extends State<BankPage> {
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton(
-                    onPressed: _busy
-                        ? null
-                        : () => _import(ImportKind.complete),
-                    child: const Text('整体导入'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _busy
-                        ? null
-                        : () => _import(ImportKind.questions),
-                    child: const Text('仅导入题目'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _busy ? null : () => _import(ImportKind.answers),
-                    child: const Text('导入答案'),
-                  ),
-                  OutlinedButton(
-                    onPressed: _busy
-                        ? null
-                        : () => _import(ImportKind.explanations),
-                    child: const Text('导入文字解析'),
-                  ),
-                ],
-              ),
-              if (_busy) const LinearProgressIndicator(),
-              const SizedBox(height: 12),
-              Text(
-                '可练习 ${current.readyCount} 道 · 待补答案 ${current.length - current.readyCount} 道',
-              ),
-              if (current.pendingAnswers.isNotEmpty ||
-                  current.pendingExplanations.isNotEmpty)
-                Text(
-                  '待匹配答案 ${current.pendingAnswers.length} 条 · 待匹配解析 ${current.pendingExplanations.length} 条',
-                ),
-              const SizedBox(height: 8),
-              TextField(
-                decoration: const InputDecoration(
-                  labelText: '搜索题号或题干',
-                  prefixIcon: Icon(Icons.search),
-                ),
-                onChanged: (value) =>
-                    setState(() => _filter = value.trim().toLowerCase()),
-              ),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: questions.length,
-                  itemBuilder: (context, index) {
-                    final q = questions[index];
-                    return ListTile(
-                      title: Text(
-                        q.stem,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final review = OutlinedButton.icon(
+                          onPressed: _busy
+                              ? null
+                              : () async {
+                                  await Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => ImportReviewPage(
+                                        repo: widget.repo,
+                                        bankId: bank.id,
+                                      ),
+                                    ),
+                                  );
+                                  if (mounted) setState(() {});
+                                },
+                          icon: const Icon(Icons.fact_check_outlined),
+                          label: Text(
+                            '识别待核对（${current.importIssues.where((i) => !i.pending).length + current.pendingAnswers.length + current.pendingExplanations.length}）',
+                          ),
+                        );
+                        final buttons = <Widget>[
+                          FilledButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _import(ImportKind.complete),
+                            child: const Text('整体导入'),
+                          ),
+                          OutlinedButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _import(ImportKind.questions),
+                            child: const Text('仅导入题目'),
+                          ),
+                          OutlinedButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _import(ImportKind.answers),
+                            child: const Text('导入答案'),
+                          ),
+                          OutlinedButton(
+                            onPressed: _busy
+                                ? null
+                                : () => _import(ImportKind.explanations),
+                            child: const Text('导入文字解析'),
+                          ),
+                        ];
+                        if (constraints.maxWidth >= 780) {
+                          return Row(
+                            children: [
+                              review,
+                              const Spacer(),
+                              Flexible(
+                                flex: 8,
+                                child: Wrap(
+                                  alignment: WrapAlignment.end,
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: buttons,
+                                ),
+                              ),
+                            ],
+                          );
+                        }
+                        return Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [review, ...buttons],
+                        );
+                      },
+                    ),
+                    if (_busy) const LinearProgressIndicator(),
+                    const SizedBox(height: 12),
+                    Text(
+                      '可练习 ${current.readyCount} 道 · 待补答案 ${current.length - current.readyCount} 道',
+                    ),
+                    if (current.pendingAnswers.isNotEmpty ||
+                        current.pendingExplanations.isNotEmpty)
+                      Text(
+                        '待匹配答案 ${current.pendingAnswers.length} 条 · 待匹配解析 ${current.pendingExplanations.length} 条',
                       ),
-                      subtitle: Text(
-                        q.id +
-                            (q.answer.isEmpty ? ' · 缺答案' : '') +
-                            (q.explanationImages.isEmpty ? '' : ' · 有解析图片'),
+                    const SizedBox(height: 8),
+                    TextField(
+                      decoration: const InputDecoration(
+                        labelText: '搜索题号或题干',
+                        prefixIcon: Icon(Icons.search),
                       ),
-                      onTap: () => _showQuestion(q),
-                      trailing: IconButton(
-                        onPressed: _busy ? null : () => _images(q),
-                        icon: const Icon(Icons.add_photo_alternate_outlined),
-                        tooltip: '添加解析图片',
-                      ),
-                    );
-                  },
+                      onChanged: (value) =>
+                          setState(() => _filter = value.trim().toLowerCase()),
+                    ),
+                  ],
                 ),
+              ),
+              SliverList.builder(
+                itemCount: questions.length,
+                itemBuilder: (context, index) {
+                  final q = questions[index];
+                  return ListTile(
+                    title: Text(
+                      q.stem,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      q.id +
+                          (q.answer.isEmpty ? ' · 缺答案' : '') +
+                          (q.explanationImages.isEmpty ? '' : ' · 有解析图片'),
+                    ),
+                    onTap: () => _showQuestion(q),
+                    trailing: IconButton(
+                      onPressed: _busy ? null : () => _images(q),
+                      icon: const Icon(Icons.add_photo_alternate_outlined),
+                      tooltip: '添加解析图片',
+                    ),
+                  );
+                },
               ),
             ],
           ),
@@ -455,6 +506,35 @@ class _BankPageState extends State<BankPage> {
           ),
         ),
         actions: [
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(context);
+              final bank = this.bank;
+              final fields = question.toMap()..remove('explanationImages');
+              final issue = ImportIssue(
+                bank.source ?? '',
+                'manual',
+                '手动标记识别错误',
+                jsonEncode(fields),
+                fields,
+              );
+              try {
+                if (!bank.importIssues.any(
+                  (i) => i.kind == 'manual' && i.fields['id'] == question.id,
+                )) {
+                  await widget.repo.addBank(
+                    bank.revised(importIssues: [...bank.importIssues, issue]),
+                  );
+                }
+                if (mounted) setState(() {});
+                _message('已加入本题库的识别待核对列表');
+              } catch (_) {
+                _message('无法保存标记');
+              }
+            },
+            child: const Text('标记识别错误'),
+          ),
+
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('关闭'),

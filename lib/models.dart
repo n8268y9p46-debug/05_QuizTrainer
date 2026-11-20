@@ -155,6 +155,36 @@ class Question {
   }
 }
 
+class ImportIssue {
+  final String source, kind, reason, raw;
+  final Map<String, dynamic> fields;
+  final bool pending;
+  const ImportIssue(
+    this.source,
+    this.kind,
+    this.reason,
+    this.raw,
+    this.fields, {
+    this.pending = false,
+  });
+  Map<String, dynamic> toMap() => {
+    'source': source,
+    'kind': kind,
+    'reason': reason,
+    'raw': raw,
+    'fields': fields,
+    'pending': pending,
+  };
+  factory ImportIssue.fromMap(Map m) => ImportIssue(
+    m['source'],
+    m['kind'],
+    m['reason'],
+    m['raw'],
+    Map<String, dynamic>.from(m['fields']),
+    pending: m['pending'] == true,
+  );
+}
+
 /// 一个题库。
 class QuestionBank {
   final String id;
@@ -167,6 +197,24 @@ class QuestionBank {
   final Map<String, Object?> pendingAnswers;
   final Map<String, String> pendingExplanations;
   final String explanationRule;
+  final List<ImportIssue> importIssues;
+  QuestionBank revised({
+    List<Question>? questions,
+    List<ImportIssue>? importIssues,
+    Map<String, Object?>? pendingAnswers,
+    Map<String, String>? pendingExplanations,
+    String? source,
+    String? explanationRule,
+  }) => QuestionBank(
+    id: id,
+    name: name,
+    source: source ?? this.source,
+    explanationRule: explanationRule ?? this.explanationRule,
+    questions: questions ?? this.questions,
+    importIssues: importIssues ?? this.importIssues,
+    pendingAnswers: pendingAnswers ?? this.pendingAnswers,
+    pendingExplanations: pendingExplanations ?? this.pendingExplanations,
+  );
 
   const QuestionBank({
     required this.id,
@@ -176,6 +224,7 @@ class QuestionBank {
     this.pendingAnswers = const {},
     this.pendingExplanations = const {},
     this.explanationRule = '',
+    this.importIssues = const [],
   });
 
   int get length => questions.length;

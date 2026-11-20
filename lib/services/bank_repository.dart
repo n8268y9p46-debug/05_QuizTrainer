@@ -32,6 +32,10 @@ class BankRepository extends ChangeNotifier {
             name: row['name'] as String,
             explanationRule: row['explanationRule'] as String? ?? '',
             source: row['source'] as String?,
+            importIssues: (row['importIssues'] as List? ?? [])
+                .cast<Map>()
+                .map(ImportIssue.fromMap)
+                .toList(),
             pendingAnswers:
                 (row['pendingAnswers'] as Map?)?.cast<String, Object?>() ??
                 const {},
@@ -74,6 +78,9 @@ class BankRepository extends ChangeNotifier {
                 'name': bank.name,
                 'explanationRule': bank.explanationRule,
                 'source': bank.source,
+                'importIssues': bank.importIssues
+                    .map((i) => i.toMap())
+                    .toList(),
                 'pendingAnswers': bank.pendingAnswers,
                 'pendingExplanations': bank.pendingExplanations,
                 'questions': bank.questions.map((q) => q.toMap()).toList(),
