@@ -123,7 +123,7 @@ class _FeatureSettingsPageState extends State<FeatureSettingsPage> {
             ),
             onChanged: saving ? null : (v) => change(model: v),
           ),
-          const ListTile(title: Text('趣味功能')),
+          const ListTile(leading: Icon(Icons.sentiment_satisfied_alt_outlined), title: Text('趣味功能')),
           SwitchListTile(
             title: const Text('我讨厌蓝色!'),
             value: widget.settings.red,
