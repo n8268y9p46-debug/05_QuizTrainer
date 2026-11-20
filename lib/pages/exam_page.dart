@@ -29,12 +29,18 @@ class ExamPage extends StatefulWidget {
   final ExamConfig config;
 
   final SettingsService? settings;
+  final List<Question>? studyQuestions;
+  final String? resumeQuestion;
+  final bool mistakesOnly;
   final ExplanationService? explanations;
   const ExamPage({
     super.key,
     required this.bank,
     required this.config,
     this.settings,
+    this.studyQuestions,
+    this.resumeQuestion,
+    this.mistakesOnly = false,
     this.explanations,
   });
 
@@ -52,18 +58,30 @@ class _ExamPageState extends State<ExamPage> {
   bool _submitting = false;
   bool _confirming = false;
 
-  bool get _practice => _session.config.mode == ExamMode.practice;
+  bool get _study => widget.studyQuestions != null;
+
+  bool get _practice => _study || _session.config.mode == ExamMode.practice;
 
   @override
   void initState() {
     super.initState();
     _engine = ExamEngine(rng: Random());
-    final picked = _engine.selectQuestions(widget.bank, widget.config);
+    final picked =
+        widget.studyQuestions ??
+        _engine.selectQuestions(widget.bank, widget.config);
     final prepared = _engine.prepare(
       picked,
-      shuffle: widget.config.shuffleOptions,
+      shuffle: !_study && widget.config.shuffleOptions,
     );
     _session = ExamSession(config: widget.config, questions: prepared);
+    if (_study) {
+      final savedIndex = picked.indexWhere(
+        (q) => q.id == widget.resumeQuestion,
+      );
+      if (savedIndex >= 0) _index = savedIndex;
+      _remember();
+      return;
+    }
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       setState(() {});
@@ -71,6 +89,22 @@ class _ExamPageState extends State<ExamPage> {
         _submit(auto: true);
       }
     });
+  }
+
+  void _remember() {
+    if (!_study || widget.mistakesOnly) return;
+    widget.settings
+        ?.rememberStudy(widget.bank.id, _session.questions[_index].question.id)
+        .catchError((Object _) {
+          if (mounted)
+            ScaffoldMessenger.of(context)
+                .showSnackBar(const SnackBar(content: Text('学习进度保存失败。')));
+        });
+  }
+
+  void _goTo(int index) {
+    setState(() => _index = index);
+    _remember();
   }
 
   @override
@@ -89,6 +123,11 @@ class _ExamPageState extends State<ExamPage> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop || _confirming || _submitting) return;
+        if (_study) {
+          _remember();
+          Navigator.of(context).pop();
+          return;
+        }
         _confirming = true;
         final leave = await _confirmLeave();
         _confirming = false;
@@ -98,9 +137,13 @@ class _ExamPageState extends State<ExamPage> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text(_practice ? '纠错模式' : '考卷模式'),
+          title: Text(
+            _study
+                ? (widget.mistakesOnly ? '错题模式' : '学习模式')
+                : (_practice ? '纠错模式' : '考卷模式'),
+          ),
           actions: [
-            _TimerChip(remaining: _session.remaining),
+            if (!_study) _TimerChip(remaining: _session.remaining),
             const SizedBox(width: 12),
           ],
         ),
@@ -152,12 +195,14 @@ class _ExamPageState extends State<ExamPage> {
                                   Align(
                                     alignment: Alignment.centerRight,
                                     child: FilledButton(
-                                      onPressed: selected.isEmpty
+                                      onPressed: !_study && selected.isEmpty
                                           ? null
                                           : () => setState(
                                               () => _revealed.add(_index),
                                             ),
-                                      child: const Text('确认本题'),
+                                      child: Text(
+                                        selected.isEmpty ? '查看答案' : '确认本题',
+                                      ),
                                     ),
                                   ),
                                 if (showAnswer) _answerPanel(q, selected),
@@ -213,11 +258,14 @@ class _ExamPageState extends State<ExamPage> {
 
   Widget _answerPanel(PreparedQuestion q, Set<int> selected) {
     final ok = _engine.isCorrect(q, selected);
+    final revealedOnly = _study && selected.isEmpty;
     return Container(
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: ok ? AppColors.okSoft : AppColors.badSoft,
+        color: revealedOnly
+            ? AppColors.surface
+            : (ok ? AppColors.okSoft : AppColors.badSoft),
         borderRadius: BorderRadius.circular(AppTheme.radiusSm),
       ),
       child: Column(
@@ -226,30 +274,39 @@ class _ExamPageState extends State<ExamPage> {
           Row(
             children: [
               Icon(
-                ok ? Icons.check_circle : Icons.cancel,
-                color: ok ? AppColors.ok : AppColors.bad,
+                revealedOnly
+                    ? Icons.lightbulb_outline
+                    : (ok ? Icons.check_circle : Icons.cancel),
+                color: revealedOnly
+                    ? AppColors.ink
+                    : (ok ? AppColors.ok : AppColors.bad),
                 size: 18,
               ),
               const SizedBox(width: 6),
               Text(
-                ok ? '回答正确' : '回答错误',
+                revealedOnly ? '答案与解析' : (ok ? '回答正确' : '回答错误'),
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
-                  color: ok ? AppColors.ok : AppColors.bad,
+                  color: revealedOnly
+                      ? AppColors.ink
+                      : (ok ? AppColors.ok : AppColors.bad),
                 ),
               ),
               const Spacer(),
               Text(
                 '正确答案：${ExamEngine.lettersOf(q.correctDisplayIndices)}',
-                style: const TextStyle(fontSize: 12),
+                style: const TextStyle(fontSize: 12, color: AppColors.ink),
               ),
             ],
           ),
-          AiExplanation(
-            key: ValueKey(_index),
-            service: widget.explanations,
-            bankId: widget.bank.id,
-            question: q.question,
+          DefaultTextStyle.merge(
+            style: const TextStyle(color: AppColors.ink),
+            child: AiExplanation(
+              key: ValueKey(_index),
+              service: widget.explanations,
+              bankId: widget.bank.id,
+              question: q.question,
+            ),
           ),
         ],
       ),
@@ -326,7 +383,7 @@ class _ExamPageState extends State<ExamPage> {
       child: Row(
         children: [
           OutlinedButton.icon(
-            onPressed: _index == 0 ? null : () => setState(() => _index--),
+            onPressed: _index == 0 ? null : () => _goTo(_index - 1),
             icon: const Icon(Icons.chevron_left),
             label: const Text('上一题'),
           ),
@@ -334,9 +391,9 @@ class _ExamPageState extends State<ExamPage> {
           Expanded(
             child: FilledButton(
               onPressed: last
-                  ? () => _submit()
-                  : () => setState(() => _index++),
-              child: Text(last ? '交卷' : '下一题'),
+                  ? () => _study ? Navigator.of(context).pop() : _submit()
+                  : () => _goTo(_index + 1),
+              child: Text(last ? (_study ? '完成' : '交卷') : '下一题'),
             ),
           ),
         ],
@@ -365,7 +422,7 @@ class _ExamPageState extends State<ExamPage> {
               borderRadius: BorderRadius.circular(8),
               onTap: () {
                 Navigator.of(context).pop();
-                setState(() => _index = i);
+                _goTo(i);
               },
               child: Container(
                 alignment: Alignment.center,
@@ -447,6 +504,23 @@ class _ExamPageState extends State<ExamPage> {
     _submitting = true;
     _ticker?.cancel();
     final result = _engine.score(_session);
+    if (_session.config.mode == ExamMode.exam) {
+      final wrong = _session.answers.entries.where(
+        (entry) =>
+            entry.value.isNotEmpty &&
+            !_engine.isCorrect(_session.questions[entry.key], entry.value),
+      );
+      try {
+        await widget.settings?.recordExamMistakes(
+          widget.bank.id,
+          wrong.map((entry) => _session.questions[entry.key].question.id),
+        );
+      } catch (_) {
+        if (mounted)
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: Text('错题记录保存失败。')));
+      }
+    }
     if (!mounted) return;
     final navigator = Navigator.of(context);
     final route = ModalRoute.of(context);

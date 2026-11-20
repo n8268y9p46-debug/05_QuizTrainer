@@ -45,6 +45,21 @@ class SettingsService extends ChangeNotifier {
 
   final File? file;
   ExamConfig? lastConfig;
+  final studyPositions = <String, String>{};
+  final examMistakes = <String, Set<String>>{};
+
+  Future<void> rememberStudy(String bankId, String questionId) async {
+    if (studyPositions[bankId] == questionId) return;
+    studyPositions[bankId] = questionId;
+    await save();
+  }
+
+  Future<void> recordExamMistakes(String bankId, Iterable<String> ids) async {
+    final mistakes = examMistakes.putIfAbsent(bankId, () => {});
+    final before = mistakes.length;
+    mistakes.addAll(ids);
+    if (mistakes.length != before) await save();
+  }
 
   SettingsService({this.file, this.localModel});
 
@@ -66,6 +81,15 @@ class SettingsService extends ChangeNotifier {
     confettiSeen = json['confettiSeen'] == true;
     confettiEnabled = json['confettiEnabled'] != false;
     localModelEnabled = json['enableLocalModel'] == true;
+    studyPositions.addAll(
+      Map<String, String>.from(json['studyPositions'] as Map? ?? {}),
+    );
+    for (final entry
+        in (json['examMistakes'] as Map<String, dynamic>? ?? {}).entries) {
+      examMistakes[entry.key] = (entry.value as List)
+          .whereType<String>()
+          .toSet();
+    }
     final config = json['lastConfig'] as Map<String, dynamic>?;
     if (config != null) lastConfig = ExamConfig.fromMap(config);
   }
@@ -75,6 +99,8 @@ class SettingsService extends ChangeNotifier {
     if (storage == null) return;
     final data = jsonEncode({
       'lastConfig': lastConfig?.toMap(),
+      'studyPositions': studyPositions,
+      'examMistakes': examMistakes.map((id, ids) => MapEntry(id, ids.toList())),
       'theme': themeMode.name,
       'red': red,
       'confettiSeen': confettiSeen,

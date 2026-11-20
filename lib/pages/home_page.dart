@@ -134,6 +134,53 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _study(QuestionBank bank, {bool mistakes = false}) async {
+    final ids = widget.settings.examMistakes[bank.id] ?? const <String>{};
+    final questions = bank.questions
+        .where((q) => q.answer.isNotEmpty && (!mistakes || ids.contains(q.id)))
+        .toList();
+    if (questions.isEmpty) {
+      _message(mistakes ? '这份题库还没有考试错题。' : '先导入题目和答案。');
+      return;
+    }
+    String? resume;
+    final saved = widget.settings.studyPositions[bank.id];
+    if (!mistakes && saved != null && questions.any((q) => q.id == saved)) {
+      final choice = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('学习模式'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('从头开始'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('从上一次开始'),
+            ),
+          ],
+        ),
+      );
+      if (choice == null || !mounted) return;
+      if (choice) resume = saved;
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ExamPage(
+          bank: bank,
+          config: widget.settings.configFor(bank),
+          settings: widget.settings,
+          explanations: widget.explanations,
+          studyQuestions: questions,
+          resumeQuestion: resume,
+          mistakesOnly: mistakes,
+        ),
+      ),
+    );
+  }
+
   void _message(String message) {
     if (mounted) {
       ScaffoldMessenger.of(context)
@@ -367,6 +414,16 @@ class _HomePageState extends State<HomePage> {
                                       ? null
                                       : () => _start(bank),
                                   child: const Text('开始练习'),
+                                ),
+                                OutlinedButton(
+                                  onPressed: bank.readyCount == 0
+                                      ? null
+                                      : () => _study(bank),
+                                  child: const Text('学习模式'),
+                                ),
+                                OutlinedButton(
+                                  onPressed: () => _study(bank, mistakes: true),
+                                  child: const Text('错题模式'),
                                 ),
                                 OutlinedButton(
                                   onPressed: () => _manage(bank),

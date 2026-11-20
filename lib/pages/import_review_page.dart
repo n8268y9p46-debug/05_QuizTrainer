@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models.dart';
 import '../services/bank_repository.dart';
 import '../services/import_repair.dart';
+import '../services/bank_import.dart';
 
 class ImportReviewPage extends StatefulWidget {
   const ImportReviewPage({
@@ -25,13 +26,26 @@ class _ImportReviewPageState extends State<ImportReviewPage> {
     if (busy) return;
     setState(() => busy = true);
     try {
-      final result = recheckAnnotations(widget.repo.byId(widget.bankId)!);
-      if (result.added > 0) await widget.repo.addBank(result.bank);
+      final original = widget.repo.byId(widget.bankId)!;
+      final remaining = original.importIssues
+          .where(
+            (issue) =>
+                !(issue.kind == 'explanations' &&
+                    issue.reason == '未归入单题' &&
+                    isExplanationDocumentNote(issue.raw)),
+          )
+          .toList();
+      final discarded = original.importIssues.length - remaining.length;
+      final result = recheckAnnotations(
+        original.revised(importIssues: remaining),
+      );
+      if (result.added > 0 || discarded > 0)
+        await widget.repo.addBank(result.bank);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '再次检查完成，自动入库 ${result.added} 道，剩余 ${reviewItems(result.bank).length} 项待核对。',
+              '再次检查完成，自动入库 ${result.added} 道，忽略 $discarded 条文档说明，剩余 ${reviewItems(result.bank).length} 项待核对。',
             ),
           ),
         );

@@ -218,6 +218,16 @@ QuestionType _type(Object? raw, Object? answer) {
 String _matchKey(String value) =>
     value.toLowerCase().replaceAll(RegExp(r'[\s，。！？：；、,.!?:;（）()“”"]'), '');
 
+bool isExplanationDocumentNote(String text) => RegExp(
+  r'^(?:第[一二三四五六七八九十\d]+章\s+\S|'
+  r'\d+\.\d+\.\d+(?:[–—-]\d+\.\d+\.\d+)?\s+\D|'
+  r'.{4,80}(?:题库全解|题库解析)(?:[（(]\d+\s*题[）)])?$|'
+  r'本指南严格对照题库原文与标准答案|阅读与备考前请重点留意|'
+  r'我国大陆业余无线电台共分\s*10\s*个分区.*按大区成组记忆|'
+  r'以下\s*(?:MC\d-\d+\s*至\s*MC\d-\d+|\d+\s*题)|'
+  r'进入.{1,24}板块前[，,])',
+).hasMatch(text.trim());
+
 List<Map<String, dynamic>> _explanationRows(
   String input,
   QuestionBank bank,
@@ -249,7 +259,7 @@ List<Map<String, dynamic>> _explanationRows(
   for (final line in lines) {
     final match = header.firstMatch(line.trim());
     if (match == null) {
-      if (line.trim().isNotEmpty) {
+      if (line.trim().isNotEmpty && !isExplanationDocumentNote(line)) {
         unassigned++;
         fragments.add(line);
       }
