@@ -1,4 +1,8 @@
 import 'dart:io';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -11,6 +15,27 @@ import 'services/settings_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks([
+      'Lua 5.4.8',
+    ], await rootBundle.loadString('assets/licenses/Lua.txt'));
+    if (!Platform.isAndroid) return;
+    final data = jsonDecode(
+      await rootBundle.loadString('assets/licenses/android.json'),
+    ) as Map;
+    for (final library in data['libraries'] as List) {
+      final ids = library['licenses'] as List;
+      final notices = ids.map(
+        (id) =>
+            data['licenses'][id]?['content'] ??
+            data['licenses'][id]?['url'] ??
+            id,
+      );
+      yield LicenseEntryWithLineBreaks([
+        '${library["uniqueId"]} ${library["artifactVersion"]}',
+      ], notices.isEmpty ? '构建清单未提供许可信息。' : notices.join('\n\n'));
+    }
+  });
   try {
     final directory = await getApplicationSupportDirectory();
     await directory.create(recursive: true);

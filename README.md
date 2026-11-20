@@ -9,6 +9,10 @@
 3. 在题目右侧可以添加 PNG、JPEG 或 WebP 解析图片。原图随题库存在设备上，纠错和复盘都能查看。
 4. 默认显示原题解析并离线运行。AI 设置提供原题解析、AI 解析、混合三种模式。云端需填写 OpenAI 兼容的 HTTPS Chat Completions 接口、模型和自己的 API Key。自动调用和保存解析可分别设置，API Key 只在运行期间保留。
 
+5. 在「本场设置」中启用自定义计分，填写满分和及格线，也可填写多选题占总分的百分比。系统按实际抽取的题数校验每题分值，判断题与单选题同分。达到及格线时，结果页播放一次礼花。
+6. Android 题库管理页右上角的 Wi-Fi 图标可以接收电脑上传。让两台设备连接同一局域网，电脑浏览器输入手机显示的地址，填写配对码并选择文件用途。手机预览并确认保存，退出接收页面后地址失效。Word（DOCX）用于导入文字解析。
+7. 在题库管理页点代码图标可设置本库的 Lua 解析规则。Lua 5.4 接收变量 `text` 并返回格式化后的文本或 JSON 字符串，再由本库核对。例：`return (text:gsub("【详解】", "解析："))`。支持 Lua 语言语法以及 string、table 库。留空恢复内置识别。
+
 推荐 TXT 格式：
 
 ~~~text
@@ -37,6 +41,8 @@ flutter test
 flutter build windows --release
 flutter build apk --release
 ~~~
+
+Android 依赖发生变化后，在 `android` 目录运行 `.\gradlew.bat :app:exportLibraryDefinitions -PaboutLibraries.outputFile=../../assets/licenses/android.json -PaboutLibraries.exportVariant=release` 以更新 AboutLibraries 清单。两端的 Lua 引擎由 CMake 从仓库内附带、经 SHA-256 校验的官方 5.4.8 源码构建；Android 需要 SDK CMake 3.22.1 和 NDK。第三方组件许可可从「关于」查看。
 
 Windows 运行目录为 `build/windows/x64/runner/Release/`，分发时保留目录内的依赖文件。Android 内测 APK 位于 `build/app/outputs/flutter-apk/app-release.apk`，由模板的调试密钥签名。正式分发需要配置正式签名。
 

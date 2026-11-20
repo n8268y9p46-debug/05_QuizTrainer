@@ -8,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import '../models.dart';
 import '../services/bank_import.dart';
 import '../services/bank_repository.dart';
+import '../services/bank_rule.dart';
+import 'receive_page.dart';
 import '../services/pick_import_file.dart';
 import '../widgets/explanation_media.dart';
 import '../widgets/bank_template_button.dart';
@@ -35,43 +37,117 @@ class _BankPageState extends State<BankPage> {
     }
   }
 
-  Future<void> _import(ImportKind kind) async {
+  Future<void> _editRule() async {
+    final saved = bank.explanationRule;
+    var draft = saved;
+    final value = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('解析导入规则 · ${bank.name}'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Lua 5.4 · 输入 text 为解析全文，返回可预览的 TXT 或 JSON。可用 string、table 库。留空使用内置识别。',
+              ),
+              const SelectableText('示例：return (text:gsub("【详解】", "解析："))'),
+              TextFormField(
+                initialValue: saved,
+                minLines: 3,
+                maxLines: 8,
+                maxLength: 32768,
+                decoration: const InputDecoration(labelText: '本题库 Lua 规则'),
+                onChanged: (v) => draft = v,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, draft.trim()),
+            child: const Text('保存规则'),
+          ),
+        ],
+      ),
+    );
+    if (value == null || !mounted) return;
+    final current = bank;
+    try {
+      await widget.repo.addBank(
+        QuestionBank(
+          id: current.id,
+          name: current.name,
+          source: current.source,
+          questions: current.questions,
+          pendingAnswers: current.pendingAnswers,
+          pendingExplanations: current.pendingExplanations,
+          explanationRule: value,
+        ),
+      );
+      _message('当前题库规则已保存');
+    } catch (_) {
+      _message('规则保存失败');
+    }
+  }
+
+  Future<void> _receive() async {
+    final upload = await Navigator.push<BankUpload>(
+      context,
+      MaterialPageRoute(builder: (_) => ReceivePage(bankName: bank.name)),
+    );
+    if (upload == null) return;
+    if (!mounted) {
+      await File(upload.file.path!).delete();
+      return;
+    }
+    await _import(upload.kind, upload: upload.file);
+  }
+
+  Future<void> _import(ImportKind kind, {PlatformFile? upload}) async {
     final title = switch (kind) {
       ImportKind.complete => '整体导入',
       ImportKind.questions => '仅导入题目',
       ImportKind.answers => '导入答案',
       ImportKind.explanations => '导入文字解析',
     };
-    final browse = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Text(
-          kind == ImportKind.explanations
-              ? '可选择 DOCX、TXT、JSON 或文字 PDF。仅在「${bank.name}」中匹配。逐题解析可以用“题号 摘要（答案：A）：说明”，或用完整题干代替题号。'
-              : Platform.isAndroid
-              ? '支持 TXT、JSON 和有文字层的 PDF。浏览时会打开“下载”，可用系统返回键退出。'
-              : '请选择 TXT、JSON 或有文字层的 PDF。',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('浏览文件'),
-          ),
-        ],
-      ),
-    );
-    if (browse != true || !mounted) return;
+    final browse =
+        upload != null ||
+        await showDialog<bool>(
+              context: context,
+              builder: (context) => AlertDialog(
+                title: Text(title),
+                content: Text(
+                  kind == ImportKind.explanations
+                      ? '可选择 DOCX、TXT、JSON 或文字 PDF。仅在「${bank.name}」中匹配。逐题解析可以用“题号 摘要（答案：A）：说明”，或用完整题干代替题号。'
+                      : Platform.isAndroid
+                      ? '支持 TXT、JSON 和有文字层的 PDF。浏览时会打开“下载”，可用系统返回键退出。'
+                      : '请选择 TXT、JSON 或有文字层的 PDF。',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('取消'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('浏览文件'),
+                  ),
+                ],
+              ),
+            ) ==
+            true;
+    if (!browse || !mounted) return;
     setState(() => _busy = true);
     PlatformFile? selected;
     try {
-      final file = await pickBankFile(
-        explanations: kind == ImportKind.explanations,
-      );
+      final file =
+          upload ??
+          await pickBankFile(explanations: kind == ImportKind.explanations);
       selected = file;
       if (file == null || !mounted) return;
       if (file.extension?.toLowerCase() == 'docx' &&
@@ -81,10 +157,13 @@ class _BankPageState extends State<BankPage> {
       final text = await readBankFile(file);
       final current = bank;
       final preview = previewImport(
-        text,
+        kind == ImportKind.explanations
+            ? await applyBankRule(current.explanationRule, text)
+            : text,
         QuestionBank(
           id: current.id,
           name: current.name,
+          explanationRule: current.explanationRule,
           source: current.source ?? file.name,
           questions: current.questions,
           pendingAnswers: current.pendingAnswers,
@@ -191,6 +270,7 @@ class _BankPageState extends State<BankPage> {
         id: current.id,
         name: current.name,
         source: current.source,
+        explanationRule: current.explanationRule,
         pendingAnswers: current.pendingAnswers,
         pendingExplanations: current.pendingExplanations,
         questions: [
@@ -241,6 +321,17 @@ class _BankPageState extends State<BankPage> {
       appBar: AppBar(
         title: Text(current.name),
         actions: [
+          if (Platform.isAndroid)
+            IconButton(
+              onPressed: _busy ? null : _receive,
+              icon: const Icon(Icons.wifi),
+              tooltip: '从电脑导入',
+            ),
+          IconButton(
+            onPressed: _busy ? null : _editRule,
+            icon: const Icon(Icons.code),
+            tooltip: '解析导入规则',
+          ),
           IconButton(
             onPressed: _format,
             icon: const Icon(Icons.help_outline),

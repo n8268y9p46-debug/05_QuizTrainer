@@ -35,11 +35,30 @@ class _SetupPageState extends State<SetupPage> {
   late int _duration;
   late bool _shuffle;
   late int _total;
+  late bool _custom, _weighted;
+  late String _maximum, _pass, _percent;
+  int _units(String input) {
+    if (!RegExp(r'^\d{1,7}(?:\.[05])?$').hasMatch(input)) return -1;
+    return (double.parse(input) * 2).round();
+  }
+
+  ExamConfig get _grading => ExamConfig(
+    bankId: widget.bank.id,
+    customScore: _custom,
+    maximumUnits: _units(_maximum),
+    passUnits: _units(_pass),
+    multiplePercent: _weighted ? int.tryParse(_percent) ?? -1 : null,
+  );
 
   @override
   void initState() {
     super.initState();
     final c = widget.config;
+    _custom = c.customScore;
+    _weighted = c.multiplePercent != null;
+    _maximum = ScoreResult.points(c.maximumUnits);
+    _pass = ScoreResult.points(c.passUnits);
+    _percent = (c.multiplePercent ?? 50).toString();
     _mode = c.mode;
     _selMode = c.selectionMode;
     _singleRatio = c.singleRatio;
@@ -76,7 +95,8 @@ class _SetupPageState extends State<SetupPage> {
     if (_effectiveTotal <= 0) return false;
     if (_duration <= 0) return false;
     if (_bankSingle == 0 && _bankMulti == 0) return false;
-    return true;
+    return !_custom ||
+        _grading.pointPlan(_effectiveSingle, _effectiveMulti) != null;
   }
 
   @override
@@ -138,6 +158,32 @@ class _SetupPageState extends State<SetupPage> {
                     '（共 $_effectiveTotal 题）',
                   ),
                 ]),
+                _section('计分', [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('自定义满分与及格线'),
+                    subtitle: const Text('默认百分制，60 分及格；判断题与单选题同分。'),
+                    value: _custom,
+                    onChanged: (v) => setState(() => _custom = v),
+                  ),
+                  if (_custom) ...[
+                    _scoreField('满分', _maximum, (v) => _maximum = v),
+                    _scoreField('及格线', _pass, (v) => _pass = v),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('按题型分配总分'),
+                      value: _weighted,
+                      onChanged: (v) => setState(() => _weighted = v),
+                    ),
+                    if (_weighted)
+                      _scoreField(
+                        '多选占总分（0–100%）',
+                        _percent,
+                        (v) => _percent = v,
+                      ),
+                    _hint(_scoreHint()),
+                  ],
+                ]),
                 _section('考试时长', [
                   Row(
                     children: [
@@ -189,7 +235,7 @@ class _SetupPageState extends State<SetupPage> {
                     label: Text(
                       _valid
                           ? '开始（$_effectiveTotal 题 / $_duration 分钟）'
-                          : '请检查题数与时长',
+                          : '请检查题数、时长与分值',
                     ),
                   ),
                 ),
@@ -356,9 +402,12 @@ class _SetupPageState extends State<SetupPage> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: AppTheme.cardDecoration(context),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: children,
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: children,
+              ),
             ),
           ),
         ],
@@ -374,6 +423,31 @@ class _SetupPageState extends State<SetupPage> {
     ),
   );
 
+  Widget _scoreField(String label, String value, ValueChanged<String> change) =>
+      TextFormField(
+        initialValue: value,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(labelText: label),
+        onChanged: (v) => setState(() => change(v.trim())),
+      );
+  String _scoreHint() {
+    final grading = _grading;
+    final plan = grading.pointPlan(_effectiveSingle, _effectiveMulti);
+    if (plan != null) {
+      return '单选及判断每题 ${ScoreResult.points(plan.single)} 分，多选每题 ${ScoreResult.points(plan.multiple)} 分。';
+    }
+    if (grading.passUnits < 0 || grading.passUnits > grading.maximumUnits) {
+      return '及格线须在零分至满分之间，以半分为单位。';
+    }
+    if (!_weighted && _effectiveTotal > 0 && grading.maximumUnits > 0) {
+      final next =
+          ((grading.maximumUnits + _effectiveTotal - 1) ~/ _effectiveTotal) *
+          _effectiveTotal;
+      return '每题须为 0.5 分的正整数倍。按实际题数，满分可设为 ${ScoreResult.points(next)}。';
+    }
+    return '请调整满分、占比或题数，使每道题的分值为 0.5 分的正整数倍。';
+  }
+
   void _submit() {
     final cfg = ExamConfig(
       bankId: widget.bank.id,
@@ -387,6 +461,10 @@ class _SetupPageState extends State<SetupPage> {
       durationMinutes: _duration,
       shuffleOptions: _shuffle,
       mode: _mode,
+      customScore: _custom,
+      maximumUnits: _custom ? _grading.maximumUnits : 200,
+      passUnits: _custom ? _grading.passUnits : 120,
+      multiplePercent: _custom ? _grading.multiplePercent : null,
     );
     Navigator.of(context).pop(cfg);
   }

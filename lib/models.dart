@@ -166,6 +166,7 @@ class QuestionBank {
   final List<Question> questions;
   final Map<String, Object?> pendingAnswers;
   final Map<String, String> pendingExplanations;
+  final String explanationRule;
 
   const QuestionBank({
     required this.id,
@@ -174,6 +175,7 @@ class QuestionBank {
     this.source,
     this.pendingAnswers = const {},
     this.pendingExplanations = const {},
+    this.explanationRule = '',
   });
 
   int get length => questions.length;
@@ -210,6 +212,42 @@ extension ExamModeLabel on ExamMode {
 /// 本场考试的配置。
 class ExamConfig {
   String bankId;
+  bool customScore;
+  int maximumUnits;
+  int passUnits;
+  int? multiplePercent;
+
+  // Scores use half-point units. A null plan means the chosen split
+  // cannot give every question of a type the same positive unit value.
+  ({int single, int multiple})? pointPlan(int singles, int multiples) {
+    final total = singles + multiples;
+    if (total == 0 ||
+        maximumUnits <= 0 ||
+        passUnits < 0 ||
+        passUnits > maximumUnits) {
+      return null;
+    }
+    final share = multiplePercent;
+    if (share == null) {
+      if (maximumUnits % total != 0) return null;
+      final units = maximumUnits ~/ total;
+      return (single: units, multiple: units);
+    }
+    if (share < 0 || share > 100 || maximumUnits * share % 100 != 0) {
+      return null;
+    }
+    final multiUnits = maximumUnits * share ~/ 100;
+    final singleUnits = maximumUnits - multiUnits;
+    bool fits(int count, int units) =>
+        count == 0 ? units == 0 : units >= count && units % count == 0;
+    if (!fits(singles, singleUnits) || !fits(multiples, multiUnits)) {
+      return null;
+    }
+    return (
+      single: singles == 0 ? 0 : singleUnits ~/ singles,
+      multiple: multiples == 0 ? 0 : multiUnits ~/ multiples,
+    );
+  }
 
   /// 总题数（绝对数量模式下由单选+多选自动求和，这里仍保留以便界面显示）。
   int totalCount;
@@ -233,6 +271,10 @@ class ExamConfig {
 
   ExamConfig({
     required this.bankId,
+    this.customScore = false,
+    this.maximumUnits = 200,
+    this.passUnits = 120,
+    this.multiplePercent,
     this.totalCount = 40,
     this.selectionMode = SelectionMode.ratio,
     this.singleRatio = 0.5,
@@ -245,6 +287,10 @@ class ExamConfig {
 
   Map<String, dynamic> toMap() => {
     'bankId': bankId,
+    'customScore': customScore,
+    'maximumUnits': maximumUnits,
+    'passUnits': passUnits,
+    'multiplePercent': multiplePercent,
     'totalCount': totalCount,
     'selectionMode': selectionMode.name,
     'singleRatio': singleRatio,
@@ -256,6 +302,10 @@ class ExamConfig {
   };
 
   factory ExamConfig.fromMap(Map<String, dynamic> m) => ExamConfig(
+    customScore: m['customScore'] == true,
+    maximumUnits: m['maximumUnits'] as int? ?? 200,
+    passUnits: m['passUnits'] as int? ?? 120,
+    multiplePercent: m['multiplePercent'] as int?,
     bankId: (m['bankId'] ?? '').toString(),
     totalCount: (m['totalCount'] as num?)?.toInt() ?? 40,
     selectionMode: m['selectionMode'] == 'absolute'
@@ -341,12 +391,22 @@ class ScoreResult {
   final int correct;
   final int wrong;
   final int blank;
+  final int? earnedUnits;
+  final int maximumUnits;
+  final int passUnits;
+  int get displayedUnits => earnedUnits ?? score100 * 2;
+  bool get passed => total > 0 && displayedUnits >= passUnits;
+  static String points(int units) =>
+      units.isEven ? (units ~/ 2).toString() : (units / 2).toString();
 
   const ScoreResult({
     required this.total,
     required this.correct,
     required this.wrong,
     required this.blank,
+    this.earnedUnits,
+    this.maximumUnits = 200,
+    this.passUnits = 120,
   });
 
   double get accuracy => total == 0 ? 0 : correct / total;

@@ -30,6 +30,7 @@ class BankRepository extends ChangeNotifier {
           (row) => QuestionBank(
             id: row['id'] as String,
             name: row['name'] as String,
+            explanationRule: row['explanationRule'] as String? ?? '',
             source: row['source'] as String?,
             pendingAnswers:
                 (row['pendingAnswers'] as Map?)?.cast<String, Object?>() ??
@@ -71,6 +72,7 @@ class BankRepository extends ChangeNotifier {
               {
                 'id': bank.id,
                 'name': bank.name,
+                'explanationRule': bank.explanationRule,
                 'source': bank.source,
                 'pendingAnswers': bank.pendingAnswers,
                 'pendingExplanations': bank.pendingExplanations,

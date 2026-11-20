@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_theme.dart';
 import '../exam_engine.dart';
 import '../models.dart';
+import '../widgets/pass_confetti.dart';
 import '../services/explanation_service.dart';
 import 'review_page.dart';
 
@@ -41,136 +42,144 @@ class ResultPage extends StatelessWidget {
         title: const Text('本场结果'),
         automaticallyImplyLeading: false,
       ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(vertical: 28),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(AppTheme.radius),
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF3F51B5), Color(0xFF5C6BC0)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    boxShadow: AppTheme.cardShadow,
-                  ),
-                  child: Column(
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
                     children: [
-                      Text(
-                        '${result.score100}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 56,
-                          fontWeight: FontWeight.w800,
-                          height: 1,
+                      Container(
+                        padding: const EdgeInsets.symmetric(vertical: 28),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(AppTheme.radius),
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF3F51B5), Color(0xFF5C6BC0)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          boxShadow: AppTheme.cardShadow,
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              ScoreResult.points(result.displayedUnits),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 56,
+                                fontWeight: FontWeight.w800,
+                                height: 1,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${result.passed ? '合格' : '未达及格线'} · 满分 ${ScoreResult.points(result.maximumUnits)} · 及格线 ${ScoreResult.points(result.passUnits)}',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.85),
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              '正确率 ${(result.accuracy * 100).toStringAsFixed(1)}%  ·  用时 $mm 分 $ss 秒',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.9),
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '得分（百分制）',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          fontSize: 12,
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _Stat(
+                              label: '答对',
+                              value: result.correct,
+                              color: AppColors.ok,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _Stat(
+                              label: '答错',
+                              value: result.wrong,
+                              color: AppColors.bad,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _Stat(
+                              label: '未答',
+                              value: result.blank,
+                              color: AppColors.inkSoft,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: AppTheme.cardDecoration(context),
+                        child: Column(
+                          children: [
+                            _row('题库', bank.name),
+                            const Divider(height: 20),
+                            _row('模式', session.config.mode.label),
+                            const Divider(height: 20),
+                            _row('题数', '${result.total} 题'),
+                            const Divider(height: 20),
+                            _row(
+                              '选项打乱',
+                              session.config.shuffleOptions ? '已打乱' : '未打乱',
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 14),
-                      Text(
-                        '正确率 ${(result.accuracy * 100).toStringAsFixed(1)}%  ·  用时 $mm 分 $ss 秒',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.9),
-                          fontSize: 13,
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        height: 52,
+                        child: FilledButton.icon(
+                          onPressed: () =>
+                              Navigator.of(context).pushReplacement(
+                                MaterialPageRoute(
+                                  builder: (_) => ReviewPage(
+                                    bank: bank,
+                                    session: session,
+                                    engine: engine,
+                                    explanations: explanations,
+                                  ),
+                                ),
+                              ),
+                          icon: const Icon(Icons.fact_check_outlined),
+                          label: const Text('查看解析与错题'),
                         ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () =>
+                                  Navigator.of(context)
+                                      .popUntil((route) => route.isFirst),
+                              child: const Text('返回首页'),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _Stat(
-                        label: '答对',
-                        value: result.correct,
-                        color: AppColors.ok,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _Stat(
-                        label: '答错',
-                        value: result.wrong,
-                        color: AppColors.bad,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _Stat(
-                        label: '未答',
-                        value: result.blank,
-                        color: AppColors.inkSoft,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: AppTheme.cardDecoration(context),
-                  child: Column(
-                    children: [
-                      _row('题库', bank.name),
-                      const Divider(height: 20),
-                      _row('模式', session.config.mode.label),
-                      const Divider(height: 20),
-                      _row('题数', '${result.total} 题'),
-                      const Divider(height: 20),
-                      _row(
-                        '选项打乱',
-                        session.config.shuffleOptions ? '已打乱' : '未打乱',
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  height: 52,
-                  child: FilledButton.icon(
-                    onPressed: () => Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(
-                        builder: (_) => ReviewPage(
-                          bank: bank,
-                          session: session,
-                          engine: engine,
-                          explanations: explanations,
-                        ),
-                      ),
-                    ),
-                    icon: const Icon(Icons.fact_check_outlined),
-                    label: const Text('查看解析与错题'),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () =>
-                            Navigator.of(context)
-                                .popUntil((route) => route.isFirst),
-                        child: const Text('返回首页'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+              ),
             ),
           ),
-        ),
+          if (result.passed) const Positioned.fill(child: PassConfetti()),
+        ],
       ),
     );
   }

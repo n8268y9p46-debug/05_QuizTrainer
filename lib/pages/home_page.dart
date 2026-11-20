@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:flutter/services.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models.dart';
@@ -142,19 +144,27 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void _about() => showAboutDialog(
-    context: context,
-    applicationName: 'QuizTrainer · 题库训练器',
-    applicationVersion: '0.1.1',
-    applicationLegalese:
-        '非商业许可：可修改、可分享，禁止商用。\n'
-        'Copyright (C) 2026 Hull City Chinese Supporters Network',
-    children: const [
-      Text('支持单选、多选和判断题。大题及主观题暂不支持作答和判分。'),
-      SizedBox(height: 8),
-      Text('导入的题库版权归其权利人所有。'),
-    ],
-  );
+  Future<void> _about() async {
+    final manifest = await rootBundle.loadString('pubspec.yaml');
+    final version = RegExp(
+      r'^version:\s*(\S+)',
+      multiLine: true,
+    ).firstMatch(manifest)?.group(1);
+    if (!mounted) return;
+    showAboutDialog(
+      context: context,
+      applicationName: 'QuizTrainer · 题库训练器',
+      applicationVersion: version,
+      applicationLegalese:
+          '非商业许可：可修改、可分享，禁止商用。\n'
+          'Copyright (C) 2026 Hull City Chinese Supporters Network',
+      children: const [
+        Text('支持单选、多选和判断题。大题及主观题暂不支持作答和判分。'),
+        SizedBox(height: 8),
+        Text('导入的题库版权归其权利人所有。'),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(

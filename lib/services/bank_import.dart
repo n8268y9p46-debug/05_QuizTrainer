@@ -317,6 +317,9 @@ ImportPreview previewImport(String text, QuestionBank bank, ImportKind kind) {
             throw const FormatException('缺少解析文字；图片可在题库内单独添加');
           }
           if (previous == null) {
+            if (bank.explanationRule.isNotEmpty) {
+              throw const FormatException('规则输出的题号不在当前题库');
+            }
             pendingExplanations[id] = explanation;
           } else {
             if ((previous.explanation ?? '').isNotEmpty &&
@@ -408,6 +411,7 @@ ImportPreview previewImport(String text, QuestionBank bank, ImportKind kind) {
       id: bank.id,
       name: bank.name,
       source: bank.source,
+      explanationRule: bank.explanationRule,
       questions: result.values.toList(),
       pendingAnswers: pendingAnswers,
       pendingExplanations: pendingExplanations,

@@ -1,5 +1,6 @@
 plugins {
     id("com.android.application")
+    id("com.mikepenz.aboutlibraries.plugin") version "15.3.0"
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
@@ -8,6 +9,8 @@ android {
     namespace = "org.hullcity.quiz_trainer"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+
+    externalNativeBuild { cmake { path = file("../../native/rules/CMakeLists.txt"); version = "3.22.1" } }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

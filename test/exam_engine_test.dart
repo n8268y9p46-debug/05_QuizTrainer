@@ -37,6 +37,29 @@ QuestionBank _bank() {
 }
 
 void main() {
+  test('加权半分按实际卷型判分，恰好及格', () {
+    final engine = ExamEngine();
+    final cfg = ExamConfig(bankId:'t', customScore:true, maximumUnits:10, passUnits:3, multiplePercent:70);
+    final questions = _bank().questions;
+    final session = ExamSession(config:cfg, questions:engine.prepare([questions.first,questions.last],shuffle:true));
+    session.answer(0,session.questions.first.correctDisplayIndices);
+    final result = engine.score(session);
+    expect(result.displayedUnits,3);
+    expect(result.blank,1);
+    expect(result.passed,true);
+    expect(ScoreResult.points(result.displayedUnits),'1.5');
+    expect(cfg.pointPlan(2,1),isNull);
+    expect(ExamConfig.fromMap(cfg.toMap()).pointPlan(1,1),cfg.pointPlan(1,1));
+    expect(ExamConfig.fromMap({'bankId':'old'}).customScore,false);
+  });
+  test('均分与题型缺额按最终题数校验', () {
+    final cfg=ExamConfig(bankId:'t',customScore:true, maximumUnits:200);
+    expect(cfg.pointPlan(30,0),isNull);
+    expect(cfg.pointPlan(20,20)?.single,5);
+    cfg.multiplePercent=100;
+    expect(cfg.pointPlan(0,20)?.multiple,10);
+    expect(cfg.pointPlan(1,19),isNull);
+  });
   test('比例抽题：50/50 应各取一半', () {
     final e = ExamEngine(rng: Random(1));
     final cfg = ExamConfig(
