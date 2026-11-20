@@ -1,0 +1,28 @@
+name: Build unsigned iOS IPA
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.0'
+          channel: stable
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build ios --release --no-codesign
+      - name: Package device build
+        run: |
+          cd build/ios/iphoneos
+          test -x Runner.app/Runner
+          mkdir Payload
+          ditto Runner.app Payload/Runner.app
+          ditto -c -k --keepParent Payload QuizTrainer-unsigned.ipa
+          unzip -tq QuizTrainer-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuizTrainer-iOS-unsigned
+          path: build/ios/iphoneos/QuizTrainer-unsigned.ipa
+          if-no-files-found: error
