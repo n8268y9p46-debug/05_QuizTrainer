@@ -1,1 +1,2 @@
 #include "Generated.xcconfig"
+OTHER_LDFLAGS = $(inherited) -force_load "$(SRCROOT)/../build/ios-rules/libquiz_rules.a" -Wl,-u,_quiz_rule,-u,_quiz_js_rule,-u,_quiz_rule_free,-export_dynamic

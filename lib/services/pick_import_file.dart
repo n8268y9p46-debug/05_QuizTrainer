@@ -5,7 +5,6 @@ import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
-import 'package:pdfrx/pdfrx.dart';
 
 const _documents = MethodChannel('quiz_trainer/documents');
 const _bankExtensions = ['txt', 'json', 'pdf', 'docx', 'csv', 'tsv'];
@@ -54,21 +53,11 @@ Future<String> readBankFile(PlatformFile selected) async {
     return text;
   }
 
-  await pdfrxFlutterInitialize();
-  final document = await PdfDocument.openFile(path);
-  try {
-    final pages = <String>[];
-    for (final page in document.pages) {
-      final text = await page.loadText();
-      pages.add(text?.fullText ?? '');
-    }
-    if (pages.every((page) => page.trim().isEmpty)) {
-      throw const FormatException('PDF 没有可提取的文字，请先转换成推荐的 TXT 模板。');
-    }
-    return pages.join('\u000c');
-  } finally {
-    await document.dispose();
+  final text = await _documents.invokeMethod<String>('readPdfText', path);
+  if (text == null || text.trim().isEmpty) {
+    throw const FormatException('PDF 没有可提取的文字，请先转换成推荐的 TXT 模板。');
   }
+  return text;
 }
 
 String readWordText(List<int> bytes) {

@@ -17,8 +17,8 @@ dependencies:
     sdk: flutter
   material_ui: 1.11.1
   path_provider: 2.1.6
-  pdfrx: '>=2.0.0 <=3.1.0'
   desktop_drop: ^0.8.4
+  path_provider_foundation: 2.5.1
 
 dev_dependencies:
   flutter_test:

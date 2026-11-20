@@ -18,9 +18,11 @@ Future<String> applyBankRule(
     throw const FormatException('规则或输入过长，或包含无效字符。');
   }
   return Isolate.run(() {
-    final lib = DynamicLibrary.open(
-      Platform.isWindows ? 'quiz_rules.dll' : 'libquiz_rules.so',
-    );
+    final lib = Platform.isIOS
+        ? DynamicLibrary.process()
+        : DynamicLibrary.open(
+            Platform.isWindows ? 'quiz_rules.dll' : 'libquiz_rules.so',
+          );
     final run = lib
         .lookupFunction<
           Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>, Pointer<Int32>),
