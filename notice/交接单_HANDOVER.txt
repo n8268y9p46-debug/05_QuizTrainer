@@ -1,0 +1,147 @@
+交接单 / Handover
+============================================================
+项目：QuizTrainer · 题库训练器
+本文件夹作用：集中存放「声明」与「问题反馈模板」的文案，以及一份可直接
+放进项目的 Dart 数据文件。文案与代码分离，改文案不用碰业务代码。
+
+------------------------------------------------------------
+一、文件清单
+------------------------------------------------------------
+  notice/
+    声明_NOTICE.txt        用户可见的使用声明（中英双语，完整版）
+    反馈_DEBUG.txt         问题反馈模板（收集信息用）
+    交接单_HANDOVER.txt    本文件：怎么用、怎么改
+    notice_data.dart       数据文件的副本（与 lib/ 那份内容相同）
+
+  lib/notice_data.dart     项目里实际使用的那一份（无注释）
+
+  ⚠ 两份内容必须一致。改文案请改 lib/ 里的那份，再复制回 notice/ 备份。
+
+------------------------------------------------------------
+二、怎么插进项目（复制粘贴即可）
+------------------------------------------------------------
+当前项目的「关于」对话框在 lib/pages/home_page.dart（约 154 行）。
+把原来这段：
+
+      showAboutDialog(
+        context: context,
+        applicationName: 'QuizTrainer · 题库训练器',
+        applicationVersion: version,
+        applicationLegalese:
+            '非商业许可：可修改、可分享，禁止商用。\n'
+            'Copyright (C) 2026 Hull City Chinese Supporters Network',
+        children: const [
+          Text('支持单选、多选和判断题。大题及主观题暂不支持作答和判分。'),
+          SizedBox(height: 8),
+          Text('导入的题库版权归其权利人所有。'),
+        ],
+      );
+
+换成：
+
+      showAboutDialog(
+        context: context,
+        applicationName: NoticeData.appName,
+        applicationVersion: version,
+        applicationLegalese: NoticeData.aboutLine,
+        children: [
+          const Text('支持单选、多选和判断题。大题及主观题暂不支持作答和判分。'),
+          const SizedBox(height: 8),
+          const Text('导入的题库版权归其权利人所有。'),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => AlertDialog(
+                title: const Text('使用声明'),
+                content: SizedBox(
+                  width: 520,
+                  child: SingleChildScrollView(child: Text(NoticeData.noticeZh)),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('关闭'),
+                  ),
+                ],
+              ),
+            ),
+            child: const Text('查看完整声明'),
+          ),
+        ],
+      );
+
+然后在 home_page.dart 顶部加一行：
+
+      import '../notice_data.dart';
+
+注意：home_page.dart 在 lib/pages/ 下，所以是 '../notice_data.dart'；
+如果以后把文件挪到别的位置，按相对路径调整即可。
+
+------------------------------------------------------------
+三、其它调用方式
+------------------------------------------------------------
+  NoticeData.noticeZh          中文声明全文
+  NoticeData.noticeEn          英文声明全文
+  NoticeData.notice()          默认取中文；notice(lang: 'en') 取英文
+  NoticeData.feedbackZh        反馈模板（可做成「复制反馈模板」按钮）
+  NoticeData.feedback()        同上，支持 lang
+  NoticeData.aboutLine         关于对话框里那一行法律声明
+  NoticeData.contact           联系邮箱
+  NoticeData.repository        仓库地址（目前是占位）
+
+「复制反馈模板」示例（设置页 / 关于页都能放）：
+
+      TextButton(
+        onPressed: () async {
+          await Clipboard.setData(
+            ClipboardData(text: NoticeData.feedbackZh),
+          );
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('反馈模板已复制')),
+            );
+          }
+        },
+        child: const Text('复制反馈模板'),
+      );
+
+需要 import 'package:flutter/services.dart'; 才能用 Clipboard。
+
+------------------------------------------------------------
+四、改文案时注意
+------------------------------------------------------------
+· 只改 notice_data.dart 里的字符串内容，不要改字段名（noticeZh 等），
+  否则调用处会编译不过。
+· 中英文两段要同步改，避免「中文写了、英文没写」。
+· 版本号不要写进 NoticeData：本项目已从 pubspec.yaml 动态读取版本号，
+  再存一份会立刻不同步。
+· 联系方式目前是占位（debug@hullcity.org.uk），仓库地址是
+  https://github.com/ ，发布前替换成真实地址。
+· 声明里涉及法律口径的段落（免责、版权、非商业）建议不要随意简化。
+
+------------------------------------------------------------
+五、为什么代码里没有注释
+------------------------------------------------------------
+notice_data.dart 是纯文案容器，没有逻辑，注释只会重复字符串内容，
+所以保持零注释；所有说明都写在本交接单里，改文案的人看这一个 txt 就够。
+
+------------------------------------------------------------
+六、与仓库其它文件的关系
+------------------------------------------------------------
+  LICENSE        非商业许可全文（法律文本，别改）
+  COPYRIGHT.md   版权声明（面向仓库访客）
+  notice/声明_NOTICE.txt   用户可见声明（面向使用者，更口语）
+  notice/反馈_DEBUG.txt    收集问题用
+  lib/notice_data.dart     上述声明的代码化版本（供界面直接引用）
+
+  这几份文本口径要一致：免费、可改、禁商用、不内置题库、AI 仅供参考。
+
+------------------------------------------------------------
+七、待办（发布前）
+------------------------------------------------------------
+  [ ] 替换仓库地址占位
+  [ ] 确认联系邮箱可用
+  [ ] 检查 LICENSE 与声明里的「非商业」表述一致
+  [ ] 关于对话框实际渲染一次，确认中英文都不截断
+  [ ] 确认「复制反馈模板」在 Windows / Android 上都能用（Clipboard 两端一致）
