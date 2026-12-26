@@ -108,6 +108,7 @@ class SettingsService extends ChangeNotifier {
       'enableLocalModel': localModelEnabled,
     });
     final write = _pending.then((_) async {
+      await storage.parent.create(recursive: true);
       final temporary = File('${storage.path}.tmp');
       await temporary.writeAsString(data, flush: true);
       await temporary.rename(storage.path);

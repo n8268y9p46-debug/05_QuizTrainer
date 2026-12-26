@@ -62,3 +62,10 @@ Android 依赖发生变化后，在 `android` 目录运行 `.\gradlew.bat :app:e
 Windows 运行目录为 `build/windows/x64/runner/Release/`，分发时保留目录内的依赖文件。Android 内测 APK 位于 `build/app/outputs/flutter-apk/app-release.apk`，由模板的调试密钥签名。正式分发需要配置正式签名。
 
 仓库内提供 Windows 和 Android 的 GitHub Actions 构建流程。许可见 [LICENSE](LICENSE)，版权声明见 [COPYRIGHT.md](COPYRIGHT.md)。
+
+
+## 变更记录（2026-12-26）
+
+- **`lib/services/bank_import.dart`**：判断题答案映射改按真/假语义集合匹配选项文本（回退选项 `0`/`1`），修复自定义选项文本时 `indexOf('正确') == -1` 导致崩成 `'@'` 的问题；`题库结束` 标记改为跳出外层整份 PDF 页循环（`break pages;`）。
+- **`lib/models.dart`**：`questionTypeFromString` 增加识别 `judgment`/`judge`/`判断`/`true_false`/`true-false`/`tf`/`boolean`。
+- **`lib/services/settings_service.dart` & `explanation_service.dart`**：原子写临时文件前先 `await storage.parent.create(recursive: true)` 确保父目录存在。

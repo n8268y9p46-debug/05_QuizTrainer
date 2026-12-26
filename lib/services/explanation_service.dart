@@ -48,6 +48,7 @@ class ExplanationService {
     final storage = file;
     if (storage == null) return Future.value();
     final write = _writes.then((_) async {
+      await storage.parent.create(recursive: true);
       final temporary = File('${storage.path}.tmp');
       await temporary.writeAsString(
         jsonEncode({

@@ -19,9 +19,18 @@ enum QuestionType {
 }
 
 QuestionType questionTypeFromString(String? s) {
-  final v = (s ?? '').toLowerCase();
+  final v = (s ?? '').trim().toLowerCase();
   if (v.contains('多选') || v == 'multiple' || v == 'multi') {
     return QuestionType.multiple;
+  }
+  if (v.contains('判断') ||
+      v == 'judgment' ||
+      v == 'judge' ||
+      v == 'true_false' ||
+      v == 'true-false' ||
+      v == 'tf' ||
+      v == 'boolean') {
+    return QuestionType.judgment;
   }
   return QuestionType.single;
 }

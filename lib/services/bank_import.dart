@@ -73,6 +73,7 @@ List<Map<String, dynamic>> _rows(String input, List<String> fragments) {
   }
 
   var page = 0;
+  pages:
   for (final segment in input.split('\u000c')) {
     page++;
     for (final raw in const LineSplitter().convert(segment)) {
@@ -83,7 +84,7 @@ List<Map<String, dynamic>> _rows(String input, List<String> fragments) {
           line.startsWith('业余无线电台操作技术能力验证题库')) {
         continue;
       }
-      if (line.contains('题库结束')) break;
+      if (line.contains('题库结束')) break pages;
       final match = _markers.classify(line);
       // Numbered measurements can occur inside a coded question's stem.
       final m = codedDocument && match?.category == 'number' ? null : match;
@@ -157,17 +158,21 @@ Set<int> _answer(Object? raw, Question question) {
   } else if (raw is String || raw is bool) {
     var value = raw.toString().trim().toUpperCase();
     if (question.type == QuestionType.judgment) {
-      value = switch (value) {
-        '正确' ||
-        '对' ||
-        'TRUE' ||
-        '√' => String.fromCharCode(65 + question.options.indexOf('正确')),
-        '错误' ||
-        '错' ||
-        'FALSE' ||
-        '×' => String.fromCharCode(65 + question.options.indexOf('错误')),
-        _ => value,
-      };
+      const trueTokens = {'正确', '对', 'TRUE', '√', '是', 'T', 'YES'};
+      const falseTokens = {'错误', '错', 'FALSE', '×', '否', 'F', 'NO'};
+      int findSemanticIndex(Set<String> tokens, int fallback) {
+        final idx = question.options.indexWhere(
+          (opt) => tokens.contains(opt.trim().toUpperCase()),
+        );
+        if (idx >= 0) return idx;
+        return fallback < question.options.length ? fallback : 0;
+      }
+
+      if (trueTokens.contains(value)) {
+        value = String.fromCharCode(65 + findSemanticIndex(trueTokens, 0));
+      } else if (falseTokens.contains(value)) {
+        value = String.fromCharCode(65 + findSemanticIndex(falseTokens, 1));
+      }
     }
     value = value.replaceFirst(RegExp(r'\s*[（(]多选[）)]$'), '');
     if (!RegExp(r'^[A-H](?:[\s,，、]*[A-H])*$').hasMatch(value)) {
